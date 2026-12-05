@@ -1,28 +1,22 @@
 # Changes
 
-## v0.1.6
+## v0.1.7
 
-- Reviewer self-select: a new "Review allocation method" setting (Manual, the default, or Reviewer
-  self-select). With self-select, reviewers pick submissions that still need reviewers from their
-  review queue, up to "Reviewers needed per submission" (default 2) each. A reviewer can give back a
-  submission they chose until they complete its review; the unfinished rubric is deleted.
-- "Default max reviews per reviewer" (and a per-reviewer override) also caps how many submissions a
-  reviewer holds in self-select. At the cap the buttons are disabled with a line saying why, and the
-  server refuses another. 0 is unlimited.
-- A presenter can never review their own submission (submitter, linked speaker, or a speaker whose
-  email matches theirs): refused on self-select, on manual assignment and on the review page.
-- Decision report: opens on "Not yet decided"; lists each submission's speakers and presentation
-  type, with the title linking to the submission; an "Average" column; "Select all over" a passing
-  grade; a zero score on any criterion is flagged and the row highlighted; each reviewer's line
-  links to the completed rubric, read-only.
-- The bulk decision confirmation lists every submission with its current status and the new
-  decision, then asks "Do you wish to continue?". Without JavaScript a confirm page shows the same
-  list instead of applying at once.
-- New blind review option "Hide authors in the decision report", off by default.
-- Optional overall feedback comment at the bottom of the review form (off by default); presenters
-  see it with their reviews.
-- Unvetted submissions are accepted automatically, with no decision row and no decision
-  notification, and no longer appear in the decision report.
-- New database columns (upgrade step included), covered by backup/restore and the privacy provider.
+Fixes from a pre-submission audit of 0.1.6. No database change.
+
+- Privacy: a reviewer's rubric scores and remarks (stored by Moodle's advanced grading) are now
+  part of their data export and are erased with their reviews, for one user, a list of users and
+  a whole activity. The provider names the core grading subsystem in its metadata.
+- Security: reviewer names in the "Assign reviewer" list on the Assign reviewers page are now
+  escaped.
+- Course reset also removes the reviewers' rubric scores and remarks, instead of leaving them
+  behind without their grading instance.
+- Restore keeps the phase, allocation method, reviewers needed, decisions and notification types
+  within the values the forms allow, and an optional field's Display setting now follows the field
+  to its restored id.
+- `mod/confprogram:managenotifications` now carries `RISK_SPAM` as well as `RISK_XSS`.
+- The "too many texts" error of `mod_confprogram_format_rubric_text` is a translatable string.
+- Each `PARAM_RAW` input and return value states why it is raw and where it is cleaned or escaped.
+- First Behat feature: which Conference Program pages organisers, reviewers and students see.
 
 See `changelog.md` for the full development history.

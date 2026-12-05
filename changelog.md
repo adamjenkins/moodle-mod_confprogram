@@ -1,5 +1,44 @@
 # Changelog
 
+## [0.1.7] - 2026-12-05
+
+Fixes from the release preflight audit of 0.1.6
+(`moodle-release-preflight`, 2026-12-05). No database change.
+
+### Added
+
+- First Behat feature (`tests/behat/view_and_access.feature`): an organiser reaches the Assign
+  reviewers page; a reviewer sees the review queue but no organiser pages; a student sees none.
+  The test generator links a new confprogram to the course's Conference Submissions activity
+  when no `confsubmissionscmid` is given.
+
+### Changed
+
+- `mod/confprogram:managenotifications` carries `RISK_SPAM` as well as `RISK_XSS`: it composes the
+  decision emails sent to every decided speaker.
+- Every `PARAM_RAW` (the `format_rubric_text` input and return, the review feedback and
+  notification-body editors, the `get_submission_detail` HTML) has a comment saying why it is raw
+  and where the value is cleaned or escaped.
+
+### Fixed
+
+- Privacy: reviewers' rubric fillings (levels and remarks, core grading with itemid = review id)
+  were never exported or erased. The provider now links `core_grading`, exports each review's
+  filling with `\core_grading\privacy\provider::export_item_data()`, and erases it with
+  `delete_instance_data()` / `delete_data_for_instances()` for one user, a userlist and a whole
+  context.
+- Security: `assign.php` printed reviewers' full names unescaped as `<option>` labels
+  (`html_writer::select()` does not escape them); now `s()`.
+- Course reset deleted `grading_instances` directly, orphaning `gradingform_rubric_fillings`; it
+  now deletes through core grading, so the fillings go too.
+- Restore wrote `phase`, `allocationmethod`, `reviewersneeded`, decision values and notification
+  types verbatim from the backup; out-of-set values are now clamped (phase `review`, allocation
+  `manual`, at least 1 reviewer) or the row is skipped.
+- Restore kept `opt<field id>` Display settings with the old `confsubmissions_field` id, so the
+  settings were lost in the new course; they are renamed to the restored field's id.
+- `mod_confprogram_format_rubric_text` threw a literal English "Too many texts"; it is now the
+  `error:toomanytexts` string.
+
 ## [0.1.6] - 2026-12-05
 
 ### Added
