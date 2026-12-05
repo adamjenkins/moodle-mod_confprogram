@@ -1,5 +1,38 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- Decision report (owner, 2026-12-05):
+  - Click a column header to sort, ascending or descending: Title, Speakers (first speaker),
+    Presentation type and Track alphabetically; Round and Average by number, with submissions
+    that have no review last; Latest decision by status. The default order is unchanged.
+  - Each column except the checkbox and Title can be hidden and shown again from its header.
+    The sort and hidden columns are kept in the user's preferences (core `flexible_table`).
+  - A column a filter pins to one value is left out: Track when one track is filtered, and
+    Latest decision when the filter is "Not yet decided".
+  - Every cell wraps, so the table, the per-row decision included, fits a 1400px window; each
+    criterion scored zero gets its own badge, which wraps too. Phones still scroll the table.
+  - Bulk select, "Select all over" and Apply to selected work on the sorted rows.
+- Every list sorts from its headers, ascending and descending, kept in the user's preferences
+  (owner, 2026-12-05: "Sortable columns, man. It's the way"):
+  - Review queue: Pending reviews (Title, Round), Completed reviews (Title, Round, Grade,
+    highest first on the first click) and the self-select list (Title, Track, Presentation type,
+    Reviewers). The three sort independently.
+  - Assign reviewers (Title, Track, Current reviewers by count); Track is left out when one
+    track is filtered.
+  - Unvetted submissions (Title, Status), Pending notifications (Title, Latest decision,
+    Recipients, Day, newest first on the first click) and the course's activity index (Name,
+    Phase).
+  - On the decision report, Average sorts highest first on its first click, and ties go to
+    the title, so the organiser can sort by score and decide down to the borderline.
+  - Not sortable, on purpose: checkbox and action columns; Display settings (its rows are the
+    submission form's field order, and a sort link would drop unsaved changes); a review's
+    rubric table (criteria in the rubric's order); and the no-JavaScript bulk confirmation page
+    (a sort link would lose the selection being confirmed).
+- Test generator: `create_submission()`, and Behat's `mod_confprogram > submissions`.
+
 ## [0.1.7] - 2026-12-05
 
 Fixes from the release preflight audit of 0.1.6

@@ -272,8 +272,36 @@
     overflow-y: auto;
 }
 
-/* Decision report: a zero-score badge naming long criteria wraps inside its cell. */
-.mod_confprogram-zero-flag {
+/* Decision report: every cell wraps, so the whole table, the per-row decision included,
+   fits a 1400px window; table-responsive still scrolls it on a phone. One zero badge per
+   criterion, each wrapping inside the cell (the .badge selector outweighs Bootstrap's
+   white-space: nowrap). */
+.mod_confprogram-decision-table th,
+.mod_confprogram-decision-table td {
     white-space: normal;
+    overflow-wrap: break-word;
+}
+.mod_confprogram-zero-flags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    margin-top: 0.125rem;
+}
+.mod_confprogram-zero-flag.badge {
+    white-space: normal;
+    line-height: 1.35;
     text-align: start;
+    max-width: 100%;
+}
+.mod_confprogram-review-line + .mod_confprogram-review-line {
+    margin-top: 0.25rem;
+}
+.mod_confprogram-decision-control {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    align-items: center;
+}
+.mod_confprogram-decision-control .mod_confprogram-row-decision {
+    max-width: 100%;
 }

@@ -230,18 +230,30 @@ if ($focus) {
 }
 echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
 
-$table = new html_table();
 // The select column only exists in group-review mode (it feeds the bulk group assignment
-// below); without it there would be an empty column with a blank header.
-$head = $confprogram->groupreviewmode ? [get_string('select')] : [];
-$head = array_merge($head, [
-    get_string('title', 'mod_confsubmissions'),
-    get_string('track', 'mod_confsubmissions'),
-    get_string('currentreviewers', 'mod_confprogram'),
-    get_string('assignreviewer', 'mod_confprogram'),
-]);
-$table->head = $head;
-$table->attributes['class'] = 'generaltable';
+// below); without it there would be an empty column with a blank header. Track is left out
+// when one track is filtered, where every row would show the same one.
+$columns = $confprogram->groupreviewmode ? ['select' => get_string('select')] : [];
+$columns['title'] = get_string('title', 'mod_confsubmissions');
+if (!$filtertrack || $focus || $resubmitted) {
+    $columns['track'] = get_string('track', 'mod_confsubmissions');
+}
+$columns['reviewers'] = get_string('currentreviewers', 'mod_confprogram');
+$columns['assign'] = get_string('assignreviewer', 'mod_confprogram');
+// Sorts from its headers (Reviewers: by how many are assigned); the URL keeps the view.
+$tableurl = new moodle_url($pageurl, array_filter([
+    'trackid'     => $focus || $resubmitted ? '' : $filtertrack,
+    'focus'       => $focus,
+    'resubmitted' => $resubmitted ? 1 : 0,
+]));
+$table = new \mod_confprogram\table\sortable_table(
+    'mod_confprogram-assign',
+    $columns,
+    $tableurl,
+    ['select', 'assign'],
+    ['title', 'track']
+);
+$rows = [];
 
 foreach ($submissions as $submission) {
     $assignments = api::get_assignments((int) $confprogram->id, (int) $submission->id);
@@ -291,19 +303,23 @@ foreach ($submissions as $submission) {
             'class' => 'btn btn-secondary btn-sm',
         ]);
 
-    $row = $confprogram->groupreviewmode
-        ? [html_writer::checkbox('submissionids[]', $submission->id, false, '', ['class' => 'mr-1'])]
-        : [];
-
-    $table->data[] = array_merge($row, [
-        format_string($submission->title),
-        field_formatter::get_track_pill_html($submission),
-        $currentcell,
-        $assigncell,
-    ]);
+    $rows[] = (object) [
+        'cells'    => [
+            'select'    => html_writer::checkbox('submissionids[]', $submission->id, false, '', ['class' => 'mr-1']),
+            'title'     => format_string($submission->title),
+            'track'     => field_formatter::get_track_pill_html($submission),
+            'reviewers' => $currentcell,
+            'assign'    => $assigncell,
+        ],
+        'sortkeys' => [
+            'title'     => format_string($submission->title, true, ['escape' => false]),
+            'track'     => $tracknames[(int) ($submission->trackid ?? 0)] ?? '',
+            'reviewers' => count($assignments),
+        ],
+    ];
 }
 
-echo html_writer::table($table);
+$table->output_rows($rows);
 
 if ($confprogram->groupreviewmode) {
     echo $OUTPUT->heading(get_string('bulkassigngroup', 'mod_confprogram'), $headinglevel + 1);

@@ -624,4 +624,104 @@ final class decision_report_test extends advanced_testcase {
         $this->assertStringContainsString('emailed immediately', $resubmit);
         $this->assertStringNotContainsString('submissions?', $one . $resubmit);
     }
+
+    /**
+     * Three rows with a value in every sortable column, for the sort tests.
+     *
+     * @return \stdClass[] Rows keyed 0..2, each with ->name and ->sortkeys
+     */
+    private function sortable_rows(): array {
+        $rows = [
+            ['b', 'Beta', 'Chie Mori', 'Workshop', 'Development', 2, 50.0, 'accept'],
+            ['a', 'alpha', 'Aki Ito', 'Lightning talk', 'Teaching practice', 1, null, ''],
+            ['g', 'Gamma', 'Bo Sato', 'Presentation', 'Analytics', 3, 80.0, 'reject'],
+        ];
+        return array_map(static fn(array $row): \stdClass => (object) [
+            'name'     => $row[0],
+            'sortkeys' => [
+                'title'    => $row[1],
+                'speakers' => $row[2],
+                'type'     => $row[3],
+                'track'    => $row[4],
+                'round'    => $row[5],
+                'average'  => $row[6],
+                'decision' => decision_report::DECISION_SORT_ORDER[$row[7]],
+            ],
+        ], $rows);
+    }
+
+    /**
+     * Each sortable column sorts both ways (owner, 2026-12-05: "the columns should be
+     * sortable"): text alphabetically regardless of case, Round and Average by number with
+     * a row that has no average last both ways, Latest decision by status (not yet decided
+     * first). No sort keeps the incoming order.
+     */
+    public function test_sort_rows_orders_each_sortable_column(): void {
+        $expected = [
+            'title'    => ['a', 'b', 'g'],
+            'speakers' => ['a', 'g', 'b'],
+            'type'     => ['a', 'g', 'b'],
+            'track'    => ['g', 'b', 'a'],
+            'round'    => ['a', 'b', 'g'],
+            'decision' => ['a', 'b', 'g'],
+        ];
+        foreach ($expected as $column => $ascending) {
+            $names = array_column(decision_report::sort_rows($this->sortable_rows(), [$column => SORT_ASC]), 'name');
+            $this->assertSame($ascending, $names, "$column ascending");
+            $names = array_column(decision_report::sort_rows($this->sortable_rows(), [$column => SORT_DESC]), 'name');
+            $this->assertSame(array_reverse($ascending), $names, "$column descending");
+        }
+
+        // Average: the row with no review is last in both directions.
+        $names = array_column(decision_report::sort_rows($this->sortable_rows(), ['average' => SORT_ASC]), 'name');
+        $this->assertSame(['b', 'g', 'a'], $names);
+        $names = array_column(decision_report::sort_rows($this->sortable_rows(), ['average' => SORT_DESC]), 'name');
+        $this->assertSame(['g', 'b', 'a'], $names);
+
+        // No sort: unchanged. A tie on the primary column goes to the secondary one.
+        $this->assertSame(['b', 'a', 'g'], array_column(decision_report::sort_rows($this->sortable_rows(), []), 'name'));
+        $rows = $this->sortable_rows();
+        $rows[2]->sortkeys['round'] = 2;
+        $names = array_column(decision_report::sort_rows($rows, ['round' => SORT_DESC, 'title' => SORT_DESC]), 'name');
+        $this->assertSame(['g', 'b', 'a'], $names);
+    }
+
+    /**
+     * sort_keys() reads each column's value from a decorated row: the first speaker, the
+     * type and track names, the round, the average (null with no review) and the status.
+     */
+    public function test_sort_keys_read_the_row(): void {
+        $row = (object) [
+            'submission'     => (object) ['id' => 7, 'title' => 'My talk', 'submissiontypeid' => 3, 'trackid' => 5],
+            'round'          => 2,
+            'latestdecision' => (object) ['decision' => 'waitlist'],
+            'reviews'        => [],
+        ];
+        $keys = decision_report::sort_keys($row, [7 => ['Aki Ito', 'Bo Sato']], [3 => 'Workshop'], [5 => 'Development']);
+        $this->assertSame([
+            'title'    => 'My talk',
+            'speakers' => 'Aki Ito',
+            'type'     => 'Workshop',
+            'track'    => 'Development',
+            'round'    => 2,
+            'average'  => null,
+            'decision' => decision_report::DECISION_SORT_ORDER['waitlist'],
+        ], $keys);
+    }
+
+    /**
+     * A column a filter pins to one value is left out: Track when one track is filtered,
+     * Latest decision on "Not yet decided". Speakers and type follow their flags.
+     */
+    public function test_report_columns_leave_out_pinned_columns(): void {
+        $all = ['select', 'title', 'speakers', 'type', 'track', 'round', 'decision', 'average', 'reviews', 'action'];
+        $this->assertSame($all, decision_report::report_columns(true, true, false, 'all'));
+        $this->assertNotContains('track', decision_report::report_columns(true, true, true, 'all'));
+        $this->assertNotContains('decision', decision_report::report_columns(true, true, false, 'none'));
+        $this->assertContains('decision', decision_report::report_columns(true, true, false, 'accept'));
+        $this->assertSame(
+            ['select', 'title', 'track', 'round', 'decision', 'average', 'reviews', 'action'],
+            decision_report::report_columns(false, false, false, 'all')
+        );
+    }
 }

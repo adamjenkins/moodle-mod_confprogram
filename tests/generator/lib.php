@@ -49,4 +49,35 @@ class mod_confprogram_generator extends testing_module_generator {
         }
         return parent::create_instance($record, $options);
     }
+
+    /**
+     * Creates a Conference Submissions submission for a confprogram to vet (Behat's
+     * "mod_confprogram > submissions"). The track is given by name and created in that
+     * activity when it does not exist yet.
+     *
+     * @param array $record confsubmissionsid, title, userid; optional abstract, track
+     * @return stdClass The confsubmissions_submission record
+     */
+    public function create_submission(array $record): stdClass {
+        global $DB;
+
+        $trackid = null;
+        if (!empty($record['track'])) {
+            $trackid = $DB->get_field('confsubmissions_track', 'id', [
+                'confsubmissions' => $record['confsubmissionsid'],
+                'name'            => $record['track'],
+            ]) ?: \mod_confsubmissions\api::add_track((int) $record['confsubmissionsid'], $record['track']);
+        }
+        $id = $DB->insert_record('confsubmissions_submission', (object) [
+            'confsubmissions' => $record['confsubmissionsid'],
+            'userid'          => $record['userid'] ?? $this->datagenerator->create_user()->id,
+            'title'           => $record['title'],
+            'abstract'        => $record['abstract'] ?? '',
+            'trackid'         => $trackid,
+            'status'          => 'submitted',
+            'timecreated'     => time(),
+            'timemodified'    => time(),
+        ]);
+        return $DB->get_record('confsubmissions_submission', ['id' => $id]);
+    }
 }

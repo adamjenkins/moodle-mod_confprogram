@@ -50,12 +50,13 @@ if (!$instances) {
     exit;
 }
 
-$table = new html_table();
-$table->head = [
-    get_string('name'),
-    get_string('phase', 'mod_confprogram'),
-];
-$table->attributes['class'] = 'generaltable mod_index';
+// Sorts from its headers, by name or phase.
+$table = new \mod_confprogram\table\sortable_table('mod_confprogram-index', [
+    'title' => get_string('name'),
+    'phase' => get_string('phase', 'mod_confprogram'),
+], $PAGE->url, [], ['title', 'phase']);
+$table->set_attribute('class', 'generaltable mod_index');
+$rows = [];
 
 foreach ($instances as $cm) {
     if (!$cm->uservisible) {
@@ -68,12 +69,13 @@ foreach ($instances as $cm) {
         format_string($confprogram->name)
     );
 
-    $table->data[] = [
-        $link,
-        get_string('phase_' . $confprogram->phase, 'mod_confprogram'),
+    $phase = get_string('phase_' . $confprogram->phase, 'mod_confprogram');
+    $rows[] = (object) [
+        'cells'    => ['title' => $link, 'phase' => $phase],
+        'sortkeys' => ['title' => format_string($confprogram->name, true, ['escape' => false]), 'phase' => $phase],
     ];
 }
 
-echo html_writer::table($table);
+$table->output_rows($rows);
 
 echo $OUTPUT->footer();

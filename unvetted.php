@@ -106,9 +106,13 @@ if (!$submissions) {
     exit;
 }
 
-$table = new html_table();
-$table->head = [get_string('title', 'mod_confsubmissions'), get_string('status', 'mod_confsubmissions'), ''];
-$table->attributes['class'] = 'generaltable';
+// Sorts from its headers, by title or status.
+$table = new \mod_confprogram\table\sortable_table('mod_confprogram-unvetted', [
+    'title'  => get_string('title', 'mod_confsubmissions'),
+    'status' => get_string('status', 'mod_confsubmissions'),
+    'action' => '',
+], $pageurl, ['action'], ['title', 'status']);
+$rows = [];
 
 foreach ($submissions as $submission) {
     $isunvetted = in_array((int) $submission->id, $unvettedids, true);
@@ -141,13 +145,12 @@ foreach ($submissions as $submission) {
         ? get_string('unvetted', 'mod_confprogram')
         : get_string('status_' . $submission->status, 'mod_confsubmissions');
 
-    $table->data[] = [
-        format_string($submission->title),
-        $statuslabel,
-        $form,
+    $rows[] = (object) [
+        'cells'    => ['title' => format_string($submission->title), 'status' => $statuslabel, 'action' => $form],
+        'sortkeys' => ['title' => format_string($submission->title, true, ['escape' => false]), 'status' => $statuslabel],
     ];
 }
 
-echo html_writer::table($table);
+$table->output_rows($rows);
 
 echo $OUTPUT->footer();

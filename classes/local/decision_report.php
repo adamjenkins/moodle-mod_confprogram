@@ -30,6 +30,86 @@ use mod_confsubmissions\api as submissions_api;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class decision_report {
+    /** @var string[] Columns sorted alphabetically (by the user's language, \core_collator). */
+    public const TEXT_SORT_COLUMNS = ['title', 'speakers', 'type', 'track'];
+
+    /** @var array<string, int> "Latest decision" sort order: not yet decided first. */
+    public const DECISION_SORT_ORDER = ['' => 0, 'accept' => 1, 'waitlist' => 2, 'resubmit' => 3, 'reject' => 4];
+
+    /**
+     * The report's columns, in order. A column a filter pins to one value is left out
+     * (owner, 2026-12-05: "we only need the track column when multiple tracks are being
+     * displayed"): Track when one track is filtered, and Latest decision when the filter is
+     * "Not yet decided", where every row would read the same. Speakers and Presentation type
+     * appear only when the caller may see speakers and when the activity has types.
+     *
+     * @param bool $showauthors Whether the Speakers column is shown at all
+     * @param bool $hastypes Whether the activity defines presentation types
+     * @param bool $trackfiltered Whether the report is filtered to one track
+     * @param string $statusfilter The decision status filter ('all', 'none' or a decision)
+     * @return string[] Column names
+     */
+    public static function report_columns(
+        bool $showauthors,
+        bool $hastypes,
+        bool $trackfiltered,
+        string $statusfilter
+    ): array {
+        $columns = ['select', 'title'];
+        if ($showauthors) {
+            $columns[] = 'speakers';
+        }
+        if ($hastypes) {
+            $columns[] = 'type';
+        }
+        if (!$trackfiltered) {
+            $columns[] = 'track';
+        }
+        $columns[] = 'round';
+        if ($statusfilter !== 'none') {
+            $columns[] = 'decision';
+        }
+        array_push($columns, 'average', 'reviews', 'action');
+        return $columns;
+    }
+
+    /**
+     * The values a decorated row sorts by, one per sortable column.
+     *
+     * @param \stdClass $row A decorate_submissions() row
+     * @param array $speakernames Speaker display names keyed by submission id
+     * @param array $typenames Presentation type names keyed by type id
+     * @param array $tracknames Track names keyed by track id
+     * @return array<string, string|int|float|null> Sort values keyed by column name
+     */
+    public static function sort_keys(\stdClass $row, array $speakernames, array $typenames, array $tracknames): array {
+        $submission = $row->submission;
+        return [
+            'title'    => format_string($submission->title, true, ['escape' => false]),
+            'speakers' => ($speakernames[(int) $submission->id] ?? [])[0] ?? '',
+            'type'     => $typenames[(int) ($submission->submissiontypeid ?? 0)] ?? '',
+            'track'    => $tracknames[(int) ($submission->trackid ?? 0)] ?? '',
+            'round'    => (int) $row->round,
+            'average'  => self::average_grade($row->reviews),
+            'decision' => self::DECISION_SORT_ORDER[$row->latestdecision->decision ?? ''] ?? 0,
+        ];
+    }
+
+    /**
+     * Sorts the report's rows by the table's sort columns (flexible_table::get_sort_columns():
+     * column => SORT_ASC or SORT_DESC, the first one primary). Text columns compare by the
+     * user's language; numbers by value, with a row that has none (no review yet) last in
+     * either direction. Rows that tie keep their incoming order, so with no sort at all the
+     * report keeps its default order.
+     *
+     * @param \stdClass[] $rows Rows, each with ->sortkeys from sort_keys()
+     * @param array $sortby Column => SORT_ASC|SORT_DESC
+     * @return \stdClass[] The rows, sorted, re-indexed from 0
+     */
+    public static function sort_rows(array $rows, array $sortby): array {
+        return table_sort::sort_rows($rows, $sortby, self::TEXT_SORT_COLUMNS);
+    }
+
     /**
      * Decorates each submission with its current round, latest decision, and
      * this round's completed reviews -- everything decisions.php's table needs

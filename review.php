@@ -41,6 +41,7 @@ use mod_confprogram\local\identity;
 use mod_confprogram\local\reviewer_workload;
 use mod_confprogram\local\rounds;
 use mod_confprogram\local\self_select;
+use mod_confprogram\table\sortable_table;
 use mod_confsubmissions\api as submissions_api;
 use mod_confsubmissions\local\limits;
 
@@ -159,13 +160,13 @@ if (!$submissionid) {
         echo html_writer::start_tag('form', ['method' => 'post', 'action' => $queueurl->out_omit_querystring()]);
         echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'id', 'value' => $cm->id]);
         echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
-        $table = new html_table();
-        $table->head = [
-            get_string('title', 'mod_confsubmissions'),
-            get_string('round', 'mod_confprogram'),
-            '',
-        ];
-        $table->attributes['class'] = 'generaltable';
+        // Every list here sorts from its headers; each has its own URL parameters (suffix).
+        $table = new sortable_table('mod_confprogram-pendingreviews', [
+            'title'   => get_string('title', 'mod_confsubmissions'),
+            'round'   => get_string('round', 'mod_confprogram'),
+            'actions' => '',
+        ], $queueurl, ['actions'], ['title'], [], 'p');
+        $rows = [];
         foreach ($pending as $row) {
             $reviewurl = new moodle_url('/mod/confprogram/review.php', ['id' => $cm->id, 'submissionid' => $row->submission->id]);
             $actions = html_writer::link($reviewurl, get_string('startreview', 'mod_confprogram'));
@@ -178,13 +179,15 @@ if (!$submissionid) {
                     'aria-label' => get_string('givebackbuttonfor', 'mod_confprogram', format_string($row->submission->title)),
                 ]);
             }
-            $table->data[] = [
-                format_string($row->submission->title),
-                $row->round,
-                $actions,
+            $rows[] = (object) [
+                'cells'    => ['title' => format_string($row->submission->title), 'round' => $row->round, 'actions' => $actions],
+                'sortkeys' => [
+                    'title' => format_string($row->submission->title, true, ['escape' => false]),
+                    'round' => (int) $row->round,
+                ],
             ];
         }
-        echo html_writer::table($table);
+        $table->output_rows($rows);
         echo html_writer::end_tag('form');
         if ($selfselectedids) {
             echo html_writer::tag('p', get_string('giveback_desc', 'mod_confprogram'), ['class' => 'text-muted small']);
@@ -195,24 +198,31 @@ if (!$submissionid) {
 
     echo $OUTPUT->heading(get_string('completedreviews', 'mod_confprogram'), $headinglevel + 1);
     if ($completed) {
-        $table = new html_table();
-        $table->head = [
-            get_string('title', 'mod_confsubmissions'),
-            get_string('round', 'mod_confprogram'),
-            get_string('grade', 'mod_confprogram'),
-            '',
-        ];
-        $table->attributes['class'] = 'generaltable';
+        $table = new sortable_table('mod_confprogram-completedreviews', [
+            'title'  => get_string('title', 'mod_confsubmissions'),
+            'round'  => get_string('round', 'mod_confprogram'),
+            'grade'  => get_string('grade', 'mod_confprogram'),
+            'action' => '',
+        ], $queueurl, ['action'], ['title'], ['grade'], 'c');
+        $rows = [];
         foreach ($completed as $row) {
             $reviewurl = new moodle_url('/mod/confprogram/review.php', ['id' => $cm->id, 'submissionid' => $row->submission->id]);
-            $table->data[] = [
-                format_string($row->submission->title),
-                $row->round,
-                $row->review->grade !== null ? format_float($row->review->grade, 2) : '-',
-                html_writer::link($reviewurl, get_string('editreview', 'mod_confprogram')),
+            $grade = $row->review->grade !== null ? (float) $row->review->grade : null;
+            $rows[] = (object) [
+                'cells'    => [
+                    'title'  => format_string($row->submission->title),
+                    'round'  => $row->round,
+                    'grade'  => $grade !== null ? format_float($grade, 2) : '-',
+                    'action' => html_writer::link($reviewurl, get_string('editreview', 'mod_confprogram')),
+                ],
+                'sortkeys' => [
+                    'title' => format_string($row->submission->title, true, ['escape' => false]),
+                    'round' => (int) $row->round,
+                    'grade' => $grade,
+                ],
             ];
         }
-        echo html_writer::table($table);
+        $table->output_rows($rows);
     } else {
         echo $OUTPUT->notification(get_string('noreviewscompleted', 'mod_confprogram'), 'info');
     }
@@ -240,21 +250,39 @@ if (!$submissionid) {
                 static fn(\stdClass $type): string => format_string($type->name),
                 submissions_api::get_submission_types((int) $confsubmissionscm->id)
             );
-            $table = new html_table();
-            $table->head = [get_string('title', 'mod_confsubmissions'), get_string('track', 'mod_confsubmissions')];
+            $tracknames = array_map(
+                static fn(\stdClass $track): string => format_string($track->name),
+                submissions_api::get_tracks((int) $confsubmissionscm->id)
+            );
+            $columns = [
+                'title' => get_string('title', 'mod_confsubmissions'),
+                'track' => get_string('track', 'mod_confsubmissions'),
+            ];
             if ($typenames) {
-                $table->head[] = get_string('submissiontype', 'mod_confsubmissions');
+                $columns['type'] = get_string('submissiontype', 'mod_confsubmissions');
             }
-            $table->head[] = get_string('reviewersassigned', 'mod_confprogram');
-            $table->head[] = '';
-            $table->attributes['class'] = 'generaltable mod_confprogram-selfselect';
+            $columns['reviewers'] = get_string('reviewersassigned', 'mod_confprogram');
+            $columns['action'] = '';
+            $table = new sortable_table(
+                'mod_confprogram-selfselect',
+                $columns,
+                $queueurl,
+                ['action'],
+                ['title', 'track', 'type'],
+                [],
+                's'
+            );
+            $table->set_attribute('class', 'generaltable mod_confprogram-selfselect');
+            $rows = [];
             foreach ($open as $row) {
-                $cells = [format_string($row->submission->title), field_formatter::get_track_pill_html($row->submission)];
-                if ($typenames) {
-                    $cells[] = $typenames[(int) ($row->submission->submissiontypeid ?? 0)]
-                        ?? get_string('nosubmissiontype', 'mod_confprogram');
-                }
-                $cells[] = get_string('reviewersofneeded', 'mod_confprogram', (object) [
+                $typename = $typenames[(int) ($row->submission->submissiontypeid ?? 0)]
+                    ?? get_string('nosubmissiontype', 'mod_confprogram');
+                $cells = [
+                    'title' => format_string($row->submission->title),
+                    'track' => field_formatter::get_track_pill_html($row->submission),
+                    'type'  => $typename,
+                ];
+                $cells['reviewers'] = get_string('reviewersofneeded', 'mod_confprogram', (object) [
                     'count'  => $row->reviewercount,
                     'needed' => $needed,
                 ]);
@@ -268,10 +296,18 @@ if (!$submissionid) {
                 if ($cap->atcap) {
                     $buttonattributes['disabled'] = 'disabled';
                 }
-                $cells[] = html_writer::tag('button', get_string('selfselectbutton', 'mod_confprogram'), $buttonattributes);
-                $table->data[] = $cells;
+                $cells['action'] = html_writer::tag('button', get_string('selfselectbutton', 'mod_confprogram'), $buttonattributes);
+                $rows[] = (object) [
+                    'cells'    => $cells,
+                    'sortkeys' => [
+                        'title'     => format_string($row->submission->title, true, ['escape' => false]),
+                        'track'     => $tracknames[(int) ($row->submission->trackid ?? 0)] ?? '',
+                        'type'      => $typenames ? $typename : '',
+                        'reviewers' => (int) $row->reviewercount,
+                    ],
+                ];
             }
-            echo html_writer::table($table);
+            $table->output_rows($rows);
             echo html_writer::end_tag('form');
         } else {
             echo $OUTPUT->notification(get_string('noselfselectsubmissions', 'mod_confprogram'), 'info');

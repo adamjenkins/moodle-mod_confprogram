@@ -263,13 +263,6 @@ $typenames = array_map(
     static fn(\stdClass $type): string => format_string($type->name),
     submissions_api::get_submission_types($confsubmissionscm->id)
 );
-$extrahead = [];
-if ($showauthors) {
-    $extrahead[] = get_string('speakers', 'mod_confsubmissions');
-}
-if ($typenames) {
-    $extrahead[] = get_string('submissiontype', 'mod_confsubmissions');
-}
 $extracellsfor = static function (\stdClass $submission) use ($showauthors, $speakernames, $typenames): array {
     $cells = [];
     if ($showauthors) {
@@ -296,13 +289,13 @@ $decisioncellfor = static function (?\stdClass $latestdecision): string {
         : get_string('nodecisionyet', 'mod_confprogram');
 };
 $decisioncontrolfor = static function (\stdClass $submission, array $options): string {
-    return html_writer::select(
+    return html_writer::div(html_writer::select(
         $options,
         'decision_' . $submission->id,
         '',
         ['' => get_string('makedecision', 'mod_confprogram')],
         [
-            'class' => 'mr-2',
+            'class' => 'mod_confprogram-row-decision',
             // Names WHICH submission this per-row select decides -- the bulk select
             // at the top of the page already has an sr-only label (WCAG 4.1.2).
             'aria-label' => get_string('makedecision', 'mod_confprogram') . ': ' . format_string($submission->title),
@@ -312,7 +305,7 @@ $decisioncontrolfor = static function (\stdClass $submission, array $options): s
         'name'  => 'decidesubmissionid',
         'value' => $submission->id,
         'class' => 'btn btn-primary btn-sm',
-    ]);
+    ]), 'mod_confprogram-decision-control');
 };
 // The submission's own page names its speakers, so no link where they are hidden here.
 $canviewsubmissions = $showauthors && has_capability('mod/confsubmissions:viewall', $confsubmissionscontext);
@@ -398,24 +391,40 @@ if ($decorated) {
     ]);
     echo html_writer::end_tag('div');
 
-    $table = new html_table();
-    $table->head = [
-        html_writer::empty_tag('input', [
+    // Core's flexible_table: click a header to sort, hide or show a column; both choices
+    // are kept in the user's preferences. A column a filter pins to one value is not
+    // defined at all (decision_report::report_columns()).
+    $columns = decision_report::report_columns($showauthors, (bool) $typenames, (bool) $filtertrack, $filterstatus);
+    $headers = [
+        'select'   => html_writer::empty_tag('input', [
             'type'       => 'checkbox',
             'class'      => 'mod_confprogram-select-all',
             'aria-label' => get_string('selectall', 'mod_confprogram'),
         ]),
-        get_string('title', 'mod_confsubmissions'),
-        ...$extrahead,
-        get_string('track', 'mod_confsubmissions'),
-        get_string('round', 'mod_confprogram'),
-        get_string('lastdecisioncolumn', 'mod_confprogram'),
-        get_string('averagegrade', 'mod_confprogram'),
-        get_string('reviews', 'mod_confprogram'),
-        get_string('makedecision', 'mod_confprogram'),
+        'title'    => get_string('title', 'mod_confsubmissions'),
+        'speakers' => get_string('speakers', 'mod_confsubmissions'),
+        'type'     => get_string('submissiontype', 'mod_confsubmissions'),
+        'track'    => get_string('track', 'mod_confsubmissions'),
+        'round'    => get_string('round', 'mod_confprogram'),
+        'decision' => get_string('lastdecisioncolumn', 'mod_confprogram'),
+        'average'  => get_string('averagegrade', 'mod_confprogram'),
+        'reviews'  => get_string('reviews', 'mod_confprogram'),
+        'action'   => get_string('makedecision', 'mod_confprogram'),
     ];
-    $table->attributes['class'] = 'generaltable';
+    $table = new \mod_confprogram\table\decision_table(
+        'mod_confprogram-decisions',
+        array_combine($columns, array_map(static fn(string $column): string => $headers[$column], $columns)),
+        $decisionsreturnurl,
+        ['select', 'reviews', 'action'],
+        decision_report::TEXT_SORT_COLUMNS,
+        // Highest score first: the organiser decides from the top down to the borderline.
+        ['average']
+    );
+    $table->collapsible(true);
+    $table->set_attribute('id', 'mod_confprogram-decisions-table');
+    $table->set_attribute('class', 'generaltable mod_confprogram-decision-table');
 
+    $rows = [];
     foreach ($decorated as $decoratedrow) {
         $submission = $decoratedrow->submission;
         $average = decision_report::average_grade($decoratedrow->reviews);
@@ -440,14 +449,20 @@ if ($decorated) {
                     ['aria-label' => get_string('viewrubricof', 'mod_confprogram', $reviewerlabel)]
                 );
                 if (!empty($zeroscores[(int) $review->id])) {
-                    $line .= ' ' . html_writer::span(
-                        get_string('zeroscoreflag', 'mod_confprogram', s(implode(', ', $zeroscores[(int) $review->id]))),
-                        'badge bg-danger mod_confprogram-zero-flag'
+                    // One badge per criterion, each free to wrap, so a long list never
+                    // widens the table.
+                    $badges = array_map(
+                        static fn(string $criterion): string => html_writer::span(
+                            get_string('zeroscoreflag', 'mod_confprogram', s($criterion)),
+                            'badge bg-danger mod_confprogram-zero-flag'
+                        ),
+                        $zeroscores[(int) $review->id]
                     );
+                    $line .= html_writer::div(implode(' ', $badges), 'mod_confprogram-zero-flags');
                 }
-                $lines[] = $line;
+                $lines[] = html_writer::div($line, 'mod_confprogram-review-line');
             }
-            $reviewscell = implode(html_writer::empty_tag('br'), $lines);
+            $reviewscell = implode('', $lines);
         } else {
             $reviewscell = get_string('noreviewsyet', 'mod_confprogram');
         }
@@ -463,26 +478,28 @@ if ($decorated) {
         if ($average !== null) {
             $checkboxattributes['data-average'] = $average;
         }
+        $extracells = $extracellsfor($submission);
         $cells = [
-            html_writer::checkbox('submissionids[]', $submission->id, false, '', $checkboxattributes),
-            $titlecellfor($submission),
-            ...$extracellsfor($submission),
-            field_formatter::get_track_pill_html($submission),
-            $decoratedrow->round,
-            $decisioncellfor($decoratedrow->latestdecision),
-            $average !== null ? format_float($average, 2) : '-',
-            $reviewscell,
-            $decisioncontrolfor($submission, $decisionoptions),
+            'select'   => html_writer::checkbox('submissionids[]', $submission->id, false, '', $checkboxattributes),
+            'title'    => $titlecellfor($submission),
+            'speakers' => $showauthors ? array_shift($extracells) : '',
+            'type'     => $typenames ? array_shift($extracells) : '',
+            'track'    => field_formatter::get_track_pill_html($submission),
+            'round'    => $decoratedrow->round,
+            'decision' => $decisioncellfor($decoratedrow->latestdecision),
+            'average'  => $average !== null ? format_float($average, 2) : '-',
+            'reviews'  => $reviewscell,
+            'action'   => $decisioncontrolfor($submission, $decisionoptions),
         ];
-        $tablerow = new html_table_row($cells);
-        if ($zeroscores) {
+        $rows[] = (object) [
+            'cells'    => $cells,
+            'sortkeys' => decision_report::sort_keys($decoratedrow, $speakernames, $typenames, $tracknames),
             // The whole row is marked too, so a zero stands out when scanning the report.
-            $tablerow->attributes['class'] = 'mod_confprogram-zero-row';
-        }
-        $table->data[] = $tablerow;
+            'class'    => $zeroscores ? 'table-warning mod_confprogram-zero-row' : '',
+        ];
     }
 
-    echo html_writer::table($table);
+    $table->output_rows($rows);
     echo html_writer::end_tag('form');
 }
 

@@ -74,15 +74,15 @@ if (!$pending) {
     exit;
 }
 
-$table = new html_table();
-$table->head = [
-    get_string('title', 'mod_confsubmissions'),
-    get_string('lastdecisioncolumn', 'mod_confprogram'),
-    get_string('recipients', 'mod_confprogram'),
-    get_string('day', 'mod_confprogram'),
-    '',
-];
-$table->attributes['class'] = 'generaltable';
+// Sorts from its headers; Day by the decision's time, newest first on the first click.
+$table = new \mod_confprogram\table\sortable_table('mod_confprogram-pendingnotifications', [
+    'title'      => get_string('title', 'mod_confsubmissions'),
+    'decision'   => get_string('lastdecisioncolumn', 'mod_confprogram'),
+    'recipients' => get_string('recipients', 'mod_confprogram'),
+    'day'        => get_string('day', 'mod_confprogram'),
+    'action'     => '',
+], $pageurl, ['action'], ['title', 'decision', 'recipients'], ['day']);
+$rows = [];
 
 foreach ($pending as $decision) {
     $submission = submissions_api::get_submission((int) $decision->submissionid);
@@ -110,15 +110,24 @@ foreach ($pending as $decision) {
     ]);
     $dismissform .= html_writer::end_tag('form');
 
-    $table->data[] = [
-        $title,
-        get_string('decision_' . $decision->decision, 'mod_confprogram'),
-        $recipients ? implode(', ', array_map('s', $recipients)) : '-',
-        userdate($decision->timecreated),
-        $dismissform,
+    $decisionlabel = get_string('decision_' . $decision->decision, 'mod_confprogram');
+    $rows[] = (object) [
+        'cells'    => [
+            'title'      => $title,
+            'decision'   => $decisionlabel,
+            'recipients' => $recipients ? implode(', ', array_map('s', $recipients)) : '-',
+            'day'        => userdate($decision->timecreated),
+            'action'     => $dismissform,
+        ],
+        'sortkeys' => [
+            'title'      => $submission ? format_string($submission->title, true, ['escape' => false]) : '',
+            'decision'   => $decisionlabel,
+            'recipients' => $recipients[0] ?? '',
+            'day'        => (int) $decision->timecreated,
+        ],
     ];
 }
 
-echo html_writer::table($table);
+$table->output_rows($rows);
 
 echo $OUTPUT->footer();
