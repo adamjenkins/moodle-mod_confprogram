@@ -65,7 +65,7 @@ class rounds {
     /**
      * Returns the most recent confprogram_decision row for a submission
      * within a single confprogram instance (highest round, ties broken by
-     * most recent timecreated), or null if no decision has been made yet.
+     * most recent timecreated, then id), or null if no decision has been made yet.
      *
      * Deliberately scoped by confprogramid as well as submissionid: a
      * submissionid is a cross-plugin reference into mod_confsubmissions and
@@ -85,7 +85,9 @@ class rounds {
         $decisions = $DB->get_records(
             'confprogram_decision',
             ['confprogram' => $confprogramid, 'submissionid' => $submissionid],
-            'round DESC, timecreated DESC',
+            // The id breaks a tie between two decisions made in the same second, as in
+            // get_latest_decisions(): the later row is the organiser's latest word.
+            'round DESC, timecreated DESC, id DESC',
             '*',
             0,
             1

@@ -249,6 +249,56 @@ final class api_test extends advanced_testcase {
     }
 
     /**
+     * Rejected, then given Resubmit in Display phase: the status goes back to 'submitted', so
+     * the speaker can edit from the resubmit link. mod_confsubmissions 0.1.8 refuses an
+     * owner's edit while the status is accepted or rejected (api::is_decided()).
+     */
+    public function test_resubmit_after_reject_reopens_the_submission_for_its_owner(): void {
+        $this->resetAfterTest();
+        global $DB;
+
+        [$course, $confprogramid, $confsubmissionsid] = $this->create_confprogram();
+        $DB->set_field('confprogram', 'phase', 'display', ['id' => $confprogramid]);
+        $submission = $this->create_submission($confsubmissionsid);
+        $this->getDataGenerator()->enrol_user((int) $submission->userid, (int) $course->id, 'student');
+        $decider = $this->getDataGenerator()->create_user();
+
+        api::record_decision($confprogramid, (int) $submission->id, 'reject', 1, (int) $decider->id);
+        api::record_decision($confprogramid, (int) $submission->id, 'resubmit', 1, (int) $decider->id);
+
+        $record = $DB->get_record('confsubmissions_submission', ['id' => $submission->id]);
+        $this->assertSame('submitted', $record->status);
+        $context = \context_module::instance(get_coursemodule_from_instance('confsubmissions', $confsubmissionsid)->id);
+        $this->assertTrue(
+            \mod_confsubmissions\api::can_edit_submission($record, $context, (int) $submission->userid)
+        );
+    }
+
+    /**
+     * The batch sync on the switch to Display reopens the same way: a submission already
+     * synced as 'rejected' whose latest decision is now Resubmit goes back to 'submitted'.
+     */
+    public function test_sync_submission_statuses_reopens_a_resubmit_after_reject(): void {
+        $this->resetAfterTest();
+        global $DB;
+
+        [, $confprogramid, $confsubmissionsid] = $this->create_confprogram();
+        $submission = $this->create_submission($confsubmissionsid);
+        $decider = $this->getDataGenerator()->create_user();
+
+        api::record_decision($confprogramid, (int) $submission->id, 'reject', 1, (int) $decider->id);
+        api::sync_submission_statuses_to_confsubmissions($confprogramid);
+        $this->assertSame('rejected', $DB->get_field('confsubmissions_submission', 'status', ['id' => $submission->id]));
+
+        // Recorded in Review phase, where the decision page works: reopened at once, with the email.
+        api::record_decision($confprogramid, (int) $submission->id, 'resubmit', 1, (int) $decider->id);
+        $this->assertSame('submitted', $DB->get_field('confsubmissions_submission', 'status', ['id' => $submission->id]));
+        api::sync_submission_statuses_to_confsubmissions($confprogramid);
+
+        $this->assertSame('submitted', $DB->get_field('confsubmissions_submission', 'status', ['id' => $submission->id]));
+    }
+
+    /**
      * record_decision() does not sync status for a submission already withdrawn, even
      * when called live during Display phase (e.g. an organiser re-decides a submission
      * that was accepted, then withdrawn) -- same guard, other call site, as

@@ -14,6 +14,9 @@ Fixes from a pre-submission audit of 0.1.6. No database change.
 - Restore keeps the phase, allocation method, reviewers needed, decisions and notification types
   within the values the forms allow, and an optional field's Display setting now follows the field
   to its restored id.
+- A Resubmit decision puts an accepted or rejected submission back to "submitted" as soon as it
+  is recorded, so the speaker can edit it from the resubmit link (Conference Submissions 0.1.8
+  refuses an owner's edit once a submission is accepted or rejected).
 - `mod/confprogram:managenotifications` now carries `RISK_SPAM` as well as `RISK_XSS`.
 - The "too many texts" error of `mod_confprogram_format_rubric_text` is a translatable string.
 - Each `PARAM_RAW` input and return value states why it is raw and where it is cleaned or escaped.

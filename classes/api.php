@@ -73,7 +73,7 @@ class api {
      * Returns the most recent decision recorded for a submission, or null if none
      * has been made yet. When a submission has been through more than one
      * resubmit round, the decision with the highest round (ties broken by most
-     * recent timecreated) is returned.
+     * recent timecreated, then id) is returned.
      *
      * An unvetted submission is accepted automatically, with no decision row (MoodleMoot
      * Japan 2027 spec, owner 2026-12-05: "Unvetted submissions are accepted automatically
@@ -96,7 +96,7 @@ class api {
         $decisions = $DB->get_records(
             'confprogram_decision',
             ['submissionid' => $submissionid],
-            'round DESC, timecreated DESC',
+            'round DESC, timecreated DESC, id DESC',
             '*',
             0,
             1
@@ -642,6 +642,12 @@ class api {
         self::supersede_earlier_pending_decisions($confprogramid, $submissionid, $id);
 
         if ($decision === 'resubmit') {
+            // The submission reopens at once, in either phase, like the email below: a
+            // status already synced as accepted or rejected would make mod_confsubmissions
+            // refuse the speaker's edit from the resubmit link. Reopening reveals nothing
+            // the resubmit email does not already say.
+            self::sync_one_submission_status_to_confsubmissions($decision, $submissionid);
+
             // Resubmit sends IMMEDIATELY, regardless of phase (2026-07-09 revision):
             // unlike accept/reject/waitlist, resubmit's own feedbackurl only works
             // during Review phase (see feedback.php), and the review round has
@@ -723,11 +729,13 @@ class api {
 
     /**
      * Maps a decision to a mod_confsubmissions status and writes it, if that decision
-     * has a corresponding status there. Waitlist/Resubmit decisions deliberately do
-     * NOT change status: mod_confsubmissions has no corresponding status value for
-     * either yet (only submitted/accepted/rejected exist) -- introducing one is a
-     * separately-scoped follow-up, since this fix specifically addresses the reported
-     * "accepted or rejected" case.
+     * has a corresponding status there. Waitlist does NOT change status: mod_confsubmissions
+     * has no waitlist status (only submitted/accepted/rejected/withdrawn exist).
+     *
+     * Resubmit puts an accepted or rejected submission back to 'submitted': mod_confsubmissions
+     * refuses the owner's edit while the status is accepted or rejected
+     * (\mod_confsubmissions\api::is_decided()), and the speaker must be able to edit from the
+     * resubmit link (feedback.php). A submission still 'submitted' is left as it is.
      *
      * A submission the submitter has since withdrawn (status 'withdrawn', set entirely
      * inside mod_confsubmissions -- see RELATIONS.md) is left alone: without this
@@ -753,6 +761,8 @@ class api {
             submissions_api::set_status($submissionid, 'accepted');
         } else if ($decision === 'reject') {
             submissions_api::set_status($submissionid, 'rejected');
+        } else if ($decision === 'resubmit' && in_array($submission->status, ['accepted', 'rejected'], true)) {
+            submissions_api::set_status($submissionid, 'submitted');
         }
     }
 

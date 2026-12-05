@@ -38,6 +38,14 @@ Fixes from the release preflight audit of 0.1.6
   settings were lost in the new course; they are renamed to the restored field's id.
 - `mod_confprogram_format_rubric_text` threw a literal English "Too many texts"; it is now the
   `error:toomanytexts` string.
+- A Resubmit decision left the Conference Submissions status `accepted` or `rejected`, and
+  mod_confsubmissions 0.1.8 refuses an owner's edit in those states (`api::is_decided()`), so the
+  speaker could not edit from the resubmit link. Resubmit now sets the status back to `submitted`
+  when recorded (in either phase, like its email) and in the Display-phase batch sync; a
+  `withdrawn` submission is left alone.
+- The latest decision of a submission (`rounds::get_latest_decision()`, `api::get_decision()`) was
+  ambiguous between two decisions made in the same round and second; ties now go to the later row
+  (id), as `rounds::get_latest_decisions()` already did.
 
 ## [0.1.6] - 2026-12-05
 
