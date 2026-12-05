@@ -178,7 +178,19 @@ class field_formatter {
     }
 
     /**
-     * Formats a stored optional-field answer by the field's type, the way Conference Submissions'
+     * A submission's title as plain text, for an HTML attribute (an aria-label) that
+     * html_writer escapes itself: an escaped format_string() there is escaped twice, and a
+     * screen reader reads "Q&amp;A".
+     *
+     * @param \stdClass $submission The confsubmissions_submission record
+     * @return string Plain text, not escaped
+     */
+    public static function plain_title(\stdClass $submission): string {
+        return format_string($submission->title, true, ['escape' => false]);
+    }
+
+    /**
+     * Formats a stored optional-field answer by the field's type, the way Conference submissions'
      * own detail page does (submission_detail::format_field_value()): a checkbox is stored as
      * '0'/'1' and a date as a timestamp, so showing the raw value printed "1" or "1793836800".
      *

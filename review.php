@@ -176,7 +176,11 @@ if (!$submissionid) {
                     'name'       => 'givebacksubmission',
                     'value'      => $row->submission->id,
                     'class'      => 'btn btn-outline-secondary btn-sm ms-2',
-                    'aria-label' => get_string('givebackbuttonfor', 'mod_confprogram', format_string($row->submission->title)),
+                    'aria-label' => get_string(
+                        'givebackbuttonfor',
+                        'mod_confprogram',
+                        field_formatter::plain_title($row->submission)
+                    ),
                 ]);
             }
             $rows[] = (object) [
@@ -291,7 +295,11 @@ if (!$submissionid) {
                     'name'       => 'selectsubmission',
                     'value'      => $row->submission->id,
                     'class'      => 'btn btn-primary btn-sm',
-                    'aria-label' => get_string('selfselectbuttonfor', 'mod_confprogram', format_string($row->submission->title)),
+                    'aria-label' => get_string(
+                        'selfselectbuttonfor',
+                        'mod_confprogram',
+                        field_formatter::plain_title($row->submission)
+                    ),
                 ];
                 if ($cap->atcap) {
                     $buttonattributes['disabled'] = 'disabled';

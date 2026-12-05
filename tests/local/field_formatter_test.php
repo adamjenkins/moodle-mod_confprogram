@@ -148,7 +148,7 @@ final class field_formatter_test extends advanced_testcase {
     }
 
     /**
-     * Checkbox and date answers are formatted by field type, as Conference Submissions' own
+     * Checkbox and date answers are formatted by field type, as Conference submissions' own
      * detail page shows them: Yes/No and a date, not the stored '1' or timestamp. Checked on both
      * the single-submission path and the preloaded list path.
      */

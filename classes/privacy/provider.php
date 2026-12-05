@@ -22,6 +22,7 @@ use core_privacy\local\request\approved_userlist;
 use core_privacy\local\request\contextlist;
 use core_privacy\local\request\userlist;
 use core_privacy\local\request\writer;
+use mod_confprogram\table\sortable_table;
 
 /**
  * Privacy provider for mod_confprogram.
@@ -54,6 +55,10 @@ use core_privacy\local\request\writer;
  * mod_assign does for its grades. This provider does that for every review it exports or
  * deletes, and links the core_grading subsystem in its metadata.
  *
+ * The plugin's tables (sortable_table) keep each user's sort and hidden columns in core
+ * flexible_table preferences, flextable_<table id>; they are declared and exported here, and
+ * removed with the plugin by db/uninstall.php.
+ *
  * @package    mod_confprogram
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -61,7 +66,8 @@ use core_privacy\local\request\writer;
 class provider implements
     \core_privacy\local\metadata\provider,
     \core_privacy\local\request\core_userlist_provider,
-    \core_privacy\local\request\plugin\provider {
+    \core_privacy\local\request\plugin\provider,
+    \core_privacy\local\request\user_preference_provider {
     /**
      * Returns metadata describing the personal data stored by this plugin.
      *
@@ -115,8 +121,31 @@ class provider implements
         ], 'privacy:metadata:confprogram_unvetted');
 
         $collection->add_subsystem_link('core_grading', [], 'privacy:metadata:core_grading');
+        foreach (sortable_table::preference_names() as $name) {
+            $collection->add_user_preference($name, 'privacy:metadata:preference:flextable');
+        }
 
         return $collection;
+    }
+
+    /**
+     * Exports the user's saved sort and hidden columns of each of the plugin's tables.
+     *
+     * @param int $userid The user
+     * @return void
+     */
+    public static function export_user_preferences(int $userid): void {
+        foreach (sortable_table::preference_names() as $name) {
+            $value = get_user_preferences($name, null, $userid);
+            if ($value !== null) {
+                writer::export_user_preference(
+                    'mod_confprogram',
+                    $name,
+                    $value,
+                    get_string('privacy:metadata:preference:flextable', 'mod_confprogram')
+                );
+            }
+        }
     }
 
     /**

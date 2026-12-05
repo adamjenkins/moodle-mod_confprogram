@@ -149,13 +149,13 @@ if ($PAGE->user_is_editing() && has_capability('mod/confprogram:managereviewers'
     echo html_writer::tag(
         'span',
         get_string('currentphase', 'mod_confprogram', get_string('phase_' . $confprogram->phase, 'mod_confprogram')),
-        ['class' => 'confprogram-currentphase mr-2 text-muted']
+        ['class' => 'confprogram-currentphase me-2 text-muted']
     );
 
     echo html_writer::start_tag('form', [
         'method' => 'post',
         'action' => $pageurl->out_omit_querystring(),
-        'class'  => 'form-inline d-inline',
+        'class'  => 'd-inline',
     ]);
     echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'id', 'value' => $cm->id]);
     echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
@@ -163,27 +163,27 @@ if ($PAGE->user_is_editing() && has_capability('mod/confprogram:managereviewers'
     echo html_writer::empty_tag('input', [
         'type'  => 'submit',
         'value' => get_string('switchtophase', 'mod_confprogram', get_string('phase_' . $nextphase, 'mod_confprogram')),
-        'class' => 'btn btn-secondary btn-sm mr-2',
+        'class' => 'btn btn-secondary btn-sm me-2',
     ]);
     echo html_writer::end_tag('form');
 
     echo html_writer::link(
         new moodle_url('/mod/confprogram/displaysettings.php', ['id' => $cm->id]),
         get_string('displaysettings', 'mod_confprogram'),
-        ['class' => 'btn btn-outline-secondary btn-sm mr-2']
+        ['class' => 'btn btn-outline-secondary btn-sm me-2']
     );
 
     if (has_capability('mod/confprogram:managenotifications', $context)) {
         echo html_writer::link(
             new moodle_url('/mod/confprogram/notifications.php', ['id' => $cm->id]),
             get_string('managenotifications', 'mod_confprogram'),
-            ['class' => 'btn btn-outline-secondary btn-sm mr-2']
+            ['class' => 'btn btn-outline-secondary btn-sm me-2']
         );
 
         echo html_writer::link(
             new moodle_url('/mod/confprogram/pending_notifications.php', ['id' => $cm->id]),
             get_string('pendingnotifications', 'mod_confprogram', $pendingnotifications),
-            ['class' => 'btn btn-outline-secondary btn-sm mr-2']
+            ['class' => 'btn btn-outline-secondary btn-sm me-2']
         );
 
         // Manual "Send pending notifications" button (2026-07-09, replacing the
@@ -192,7 +192,7 @@ if ($PAGE->user_is_editing() && has_capability('mod/confprogram:managereviewers'
         // summary, then reload so the count/list reflect the send.
         echo html_writer::tag('button', get_string('sendpendingnotifications', 'mod_confprogram', $pendingnotifications), [
             'type'          => 'button',
-            'class'         => 'btn btn-outline-secondary btn-sm mr-2 mod_confprogram-send-notifications',
+            'class'         => 'btn btn-outline-secondary btn-sm me-2 mod_confprogram-send-notifications',
             'disabled'      => $pendingnotifications === 0 ? 'disabled' : null,
             'data-cmid'     => $cm->id,
             'data-pending'  => $pendingnotifications,
@@ -514,7 +514,7 @@ if ($confprogram->phase === 'review') {
             $titlecontent .= ' ' . html_writer::tag(
                 'span',
                 get_string('status_withdrawn', 'mod_confsubmissions'),
-                ['class' => 'badge badge-secondary confprogram-withdrawn-badge']
+                ['class' => 'badge bg-secondary text-dark confprogram-withdrawn-badge']
             );
         }
         $cellshtml = html_writer::div($titlecontent, '', [
@@ -550,7 +550,7 @@ if ($confprogram->phase === 'review') {
             $favcontent = html_writer::tag('button', html_writer::tag('i', '', [
                 'class'       => $isfavourited ? 'icon fa fa-star' : 'icon fa fa-star-o',
                 'aria-hidden' => 'true',
-            ]) . html_writer::tag('span', $starlabel, ['class' => 'sr-only']), [
+            ]) . html_writer::tag('span', $starlabel, ['class' => 'visually-hidden']), [
                 'type'              => 'button',
                 'class'             => 'confprogram-favourite-toggle' . ($isfavourited ? ' confprogram-favourited' : ''),
                 'data-cmid'         => $cm->id,
@@ -594,20 +594,20 @@ if ($confprogram->phase === 'review') {
         echo html_writer::start_tag('form', [
             'method' => 'get',
             'action' => $pageurl->out_omit_querystring(),
-            'class'  => 'form-inline mb-3',
+            'class'  => 'd-flex flex-wrap align-items-center mb-3',
         ]);
         echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'id', 'value' => $cm->id]);
         if ($favouritesonly) {
             echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'favouritesonly', 'value' => 1]);
         }
-        echo html_writer::tag('label', get_string('day', 'mod_confprogram'), ['for' => 'confprogram-day', 'class' => 'mr-2']);
+        echo html_writer::tag('label', get_string('day', 'mod_confprogram'), ['for' => 'confprogram-day', 'class' => 'me-2']);
         // No submit button (user request, 2026-07-07): amd/src/programlist.js submits this
         // form itself on the select's 'change' event instead, via a delegated listener --
         // see that module's SELECTORS.DAY_SELECT. A <noscript> fallback submit button keeps
         // the day filter reachable with JS disabled, matching this file's existing pattern
         // of degrading gracefully rather than hard-depending on JS (see this whole form's
         // plain GET-with-hidden-fields design).
-        echo html_writer::select($options, 'day', $default, false, ['id' => 'confprogram-day', 'class' => 'mr-2']);
+        echo html_writer::select($options, 'day', $default, false, ['id' => 'confprogram-day', 'class' => 'me-2']);
         echo html_writer::start_tag('noscript');
         echo html_writer::empty_tag('input', [
             'type'  => 'submit',

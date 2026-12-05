@@ -185,12 +185,12 @@ if ($focus) {
     echo html_writer::start_tag('form', [
         'method' => 'get',
         'action' => $pageurl->out_omit_querystring(),
-        'class'  => 'form-inline mb-3',
+        'class'  => 'd-flex flex-wrap align-items-center mb-3',
     ]);
     echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'id', 'value' => $cm->id]);
     $trackfilteroptions = ['' => get_string('alltracks', 'mod_confsubmissions')] + $tracknames;
-    echo html_writer::label(get_string('track', 'mod_confsubmissions'), 'menutrackid', false, ['class' => 'mr-1']);
-    echo html_writer::select($trackfilteroptions, 'trackid', $filtertrack, null, ['class' => 'mr-3']);
+    echo html_writer::label(get_string('track', 'mod_confsubmissions'), 'menutrackid', false, ['class' => 'me-1']);
+    echo html_writer::select($trackfilteroptions, 'trackid', $filtertrack, null, ['class' => 'me-3']);
     echo html_writer::empty_tag('input', ['type' => 'submit', 'value' => get_string('filter'), 'class' => 'btn btn-secondary']);
     echo html_writer::end_tag('form');
 
@@ -274,7 +274,7 @@ foreach ($submissions as $submission) {
             'type'  => 'submit',
             'name'  => 'removeassignment',
             'value' => $assignment->id,
-            'class' => 'btn btn-link btn-sm p-0 ml-2',
+            'class' => 'btn btn-link btn-sm p-0 ms-2',
         ]);
         $assignmentlines[] = html_writer::tag('span', s($label) . ' ' . $removebutton);
     }
@@ -293,7 +293,7 @@ foreach ($submissions as $submission) {
     }
     $assigncell = html_writer::select($reviewerselect, 'reviewerselect_' . $submission->id, 0, null, [
         // Names WHICH submission this per-row select assigns a reviewer to (WCAG 4.1.2).
-        'aria-label' => get_string('assignreviewer', 'mod_confprogram') . ': ' . format_string($submission->title),
+        'aria-label' => get_string('assignreviewer', 'mod_confprogram') . ': ' . field_formatter::plain_title($submission),
     ])
         . ' '
         . html_writer::tag('button', get_string('assignreviewer', 'mod_confprogram'), [
@@ -305,7 +305,7 @@ foreach ($submissions as $submission) {
 
     $rows[] = (object) [
         'cells'    => [
-            'select'    => html_writer::checkbox('submissionids[]', $submission->id, false, '', ['class' => 'mr-1']),
+            'select'    => html_writer::checkbox('submissionids[]', $submission->id, false, '', ['class' => 'me-1']),
             'title'     => format_string($submission->title),
             'track'     => field_formatter::get_track_pill_html($submission),
             'reviewers' => $currentcell,
@@ -327,7 +327,7 @@ if ($confprogram->groupreviewmode) {
     foreach ($coursegroups as $group) {
         $groupoptions[$group->id] = format_string($group->name);
     }
-    echo html_writer::select($groupoptions, 'groupselect', 0, null, ['class' => 'mr-2']);
+    echo html_writer::select($groupoptions, 'groupselect', 0, null, ['class' => 'me-2']);
     echo html_writer::tag('button', get_string('assigngroup', 'mod_confprogram'), [
         'type'  => 'submit',
         'name'  => 'assigngroup',

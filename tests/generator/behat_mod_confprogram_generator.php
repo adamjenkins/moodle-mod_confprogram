@@ -40,7 +40,7 @@ class behat_mod_confprogram_generator extends behat_generator_base {
     }
 
     /**
-     * The Conference Submissions instance id for an activity idnumber.
+     * The Conference submissions instance id for an activity idnumber.
      *
      * @param string $idnumber The activity's idnumber
      * @return int The confsubmissions instance id

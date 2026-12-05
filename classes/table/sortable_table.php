@@ -36,6 +36,22 @@ use mod_confprogram\local\table_sort;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class sortable_table extends \core_table\flexible_table {
+    /**
+     * @var string[] The id of every table the plugin shows. Core keeps each user's sort and
+     *     hidden columns in the preference flextable_<id>, which the privacy provider exports
+     *     and the uninstall removes (preference_names()).
+     */
+    public const TABLE_IDS = [
+        'mod_confprogram-decisions',
+        'mod_confprogram-pendingreviews',
+        'mod_confprogram-completedreviews',
+        'mod_confprogram-selfselect',
+        'mod_confprogram-assign',
+        'mod_confprogram-unvetted',
+        'mod_confprogram-pendingnotifications',
+        'mod_confprogram-index',
+    ];
+
     /** @var string[] Columns compared as text. */
     protected array $textcolumns;
 
@@ -87,6 +103,15 @@ class sortable_table extends \core_table\flexible_table {
         $this->is_persistent(true);
         $this->set_attribute('class', 'generaltable');
         $this->set_attribute('id', $uniqueid);
+    }
+
+    /**
+     * The user preference names in which core keeps these tables' sort and hidden columns.
+     *
+     * @return string[]
+     */
+    public static function preference_names(): array {
+        return array_map(static fn(string $id): string => 'flextable_' . $id, self::TABLE_IDS);
     }
 
     /**

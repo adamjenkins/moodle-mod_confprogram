@@ -1,5 +1,5 @@
 @mod @mod_confprogram
-Feature: Each role sees the Conference Program pages its capabilities allow
+Feature: Each role sees the Conference program pages its capabilities allow
   In order to vet a conference programme
   As an organiser or a reviewer
   I need to reach my own pages and nobody else's

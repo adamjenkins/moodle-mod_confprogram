@@ -184,4 +184,24 @@ final class table_pages_test extends advanced_testcase {
         $html = $this->render('index.php', ['id' => $this->course->id, 'tsort' => 'title', 'tdir' => SORT_DESC]);
         $this->assertSame('Another review', $this->first_cells($html, 'mod_confprogram-index')[1]);
     }
+
+    /**
+     * Assign reviewers: the per-row reviewer select names its submission with the title
+     * escaped once (preflight 2026-12-06, 7e).
+     */
+    public function test_assign_aria_label_carries_the_title_escaped_once(): void {
+        $GLOBALS['DB']->set_field('confsubmissions_submission', 'title', 'Q&A', ['id' => $this->ids['Gamma']]);
+        $html = $this->render('assign.php', ['id' => $this->cm->id]);
+        $dom = new \DOMDocument();
+        libxml_use_internal_errors(true);
+        $dom->loadHTML('<?xml encoding="utf-8"?>' . $html);
+        libxml_clear_errors();
+        $labels = [];
+        foreach ((new \DOMXPath($dom))->query('//*[@aria-label]') as $element) {
+            if (str_contains($element->getAttribute('aria-label'), 'Q&')) {
+                $labels[] = $element->getAttribute('aria-label');
+            }
+        }
+        $this->assertSame([get_string('assignreviewer', 'mod_confprogram') . ': Q&A'], $labels);
+    }
 }

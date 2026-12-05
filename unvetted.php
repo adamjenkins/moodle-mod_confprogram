@@ -120,7 +120,7 @@ foreach ($submissions as $submission) {
     $form = html_writer::start_tag('form', [
         'method' => 'post',
         'action' => $pageurl->out_omit_querystring(),
-        'class'  => 'form-inline',
+        'class'  => 'd-flex flex-wrap align-items-center',
     ]);
     $form .= html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'id', 'value' => $cm->id]);
     $form .= html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);

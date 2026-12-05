@@ -27,7 +27,7 @@ defined('MOODLE_INTERNAL') || die();
 require_once($CFG->dirroot . '/course/moodleform_mod.php');
 
 /**
- * Settings form for the Conference Program activity.
+ * Settings form for the Conference program activity.
  *
  * This is a minimal scaffold: name/intro and the link to the
  * mod_confsubmissions instance this program vets. The full settings UI

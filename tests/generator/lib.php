@@ -32,7 +32,7 @@
  */
 class mod_confprogram_generator extends testing_module_generator {
     /**
-     * Creates a confprogram instance, linking it to the course's Conference Submissions
+     * Creates a confprogram instance, linking it to the course's Conference submissions
      * activity when no confsubmissionscmid is given.
      *
      * @param array|stdClass|null $record
@@ -51,7 +51,7 @@ class mod_confprogram_generator extends testing_module_generator {
     }
 
     /**
-     * Creates a Conference Submissions submission for a confprogram to vet (Behat's
+     * Creates a Conference submissions submission for a confprogram to vet (Behat's
      * "mod_confprogram > submissions"). The track is given by name and created in that
      * activity when it does not exist yet.
      *

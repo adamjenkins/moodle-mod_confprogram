@@ -129,4 +129,19 @@ final class sortable_table_test extends advanced_testcase {
         $this->assertStringContainsString('tsortc=grade&amp;tdirc=' . SORT_DESC, $html);
         $this->assertStringNotContainsString('data-sortby="action"', $html);
     }
+
+    /**
+     * Every table the pages build is listed in TABLE_IDS, so its saved preference is
+     * exported by the privacy provider and removed on uninstall.
+     */
+    public function test_every_table_id_is_listed(): void {
+        $root = dirname(__DIR__, 2);
+        $ids = [];
+        foreach (glob($root . '/*.php') as $file) {
+            preg_match_all("~(?:sortable_table|decision_table)\(\s*'([^']+)'~", file_get_contents($file), $matches);
+            $ids = array_merge($ids, $matches[1]);
+        }
+        $this->assertCount(8, $ids);
+        $this->assertEqualsCanonicalizing(sortable_table::TABLE_IDS, $ids);
+    }
 }

@@ -21,7 +21,7 @@ use mod_confprogram\local\rounds;
 use mod_confsubmissions\api as submissions_api;
 
 /**
- * Public integration surface for the Conference Program (vetting) workflow.
+ * Public integration surface for the Conference program (vetting) workflow.
  *
  * Covers read accessors over this plugin's own tables (phase, unvetted flags,
  * decisions, favourites) plus the write operations needed by the Review

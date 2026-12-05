@@ -236,4 +236,29 @@ final class decisions_page_test extends advanced_testcase {
         $decided = $DB->get_fieldset_select('confprogram_decision', 'submissionid', 'confprogram = ?', [$confprogram->id]);
         $this->assertSame([$this->ids['Top']], array_map('intval', $decided));
     }
+
+    /**
+     * A title with an ampersand reaches the row's aria-labels once escaped: html_writer
+     * escapes attributes itself, so an escaped format_string() there was read out as
+     * "Q&amp;A" (preflight 2026-12-06, 7e).
+     */
+    public function test_aria_labels_carry_the_title_escaped_once(): void {
+        global $DB;
+        $DB->set_field('confsubmissions_submission', 'title', 'Q&A for teachers', ['id' => $this->ids['Top']]);
+        $html = $this->render_page(['decisionstatus' => 'all']);
+        $dom = new \DOMDocument();
+        libxml_use_internal_errors(true);
+        $dom->loadHTML('<?xml encoding="utf-8"?>' . $html);
+        libxml_clear_errors();
+        $labels = [];
+        foreach ((new \DOMXPath($dom))->query('//*[@aria-label]') as $element) {
+            if (str_contains($element->getAttribute('aria-label'), 'Q&')) {
+                $labels[] = $element->getAttribute('aria-label');
+            }
+        }
+        $this->assertCount(3, $labels);
+        foreach ($labels as $label) {
+            $this->assertStringContainsString('Q&A for teachers', $label);
+        }
+    }
 }

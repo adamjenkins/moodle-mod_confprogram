@@ -203,7 +203,7 @@ if ($resubmitted) {
 echo html_writer::start_tag('form', [
     'method' => 'get',
     'action' => $pageurl->out_omit_querystring(),
-    'class'  => 'form-inline mb-3',
+    'class'  => 'd-flex flex-wrap align-items-center mb-3',
 ]);
 echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'id', 'value' => $cm->id]);
 
@@ -212,8 +212,8 @@ foreach (submissions_api::get_tracks($confsubmissionscm->id) as $track) {
     $tracknames[$track->id] = format_string($track->name);
 }
 $trackfilteroptions = ['' => get_string('alltracks', 'mod_confsubmissions')] + $tracknames;
-echo html_writer::label(get_string('track', 'mod_confsubmissions'), 'menutrackid', false, ['class' => 'mr-1']);
-echo html_writer::select($trackfilteroptions, 'trackid', $filtertrack, null, ['class' => 'mr-3']);
+echo html_writer::label(get_string('track', 'mod_confsubmissions'), 'menutrackid', false, ['class' => 'me-1']);
+echo html_writer::select($trackfilteroptions, 'trackid', $filtertrack, null, ['class' => 'me-3']);
 
 $statusfilteroptions = [
     'all'      => get_string('alldecisionstatuses', 'mod_confprogram'),
@@ -223,8 +223,8 @@ $statusfilteroptions = [
     'resubmit' => get_string('decision_resubmit', 'mod_confprogram'),
     'waitlist' => get_string('decision_waitlist', 'mod_confprogram'),
 ];
-echo html_writer::label(get_string('decisionstatus', 'mod_confprogram'), 'menudecisionstatus', false, ['class' => 'mr-1']);
-echo html_writer::select($statusfilteroptions, 'decisionstatus', $filterstatus, null, ['class' => 'mr-3']);
+echo html_writer::label(get_string('decisionstatus', 'mod_confprogram'), 'menudecisionstatus', false, ['class' => 'me-1']);
+echo html_writer::select($statusfilteroptions, 'decisionstatus', $filterstatus, null, ['class' => 'me-3']);
 
 echo html_writer::empty_tag('input', ['type' => 'submit', 'value' => get_string('filter'), 'class' => 'btn btn-secondary']);
 echo html_writer::end_tag('form');
@@ -297,8 +297,8 @@ $decisioncontrolfor = static function (\stdClass $submission, array $options): s
         [
             'class' => 'mod_confprogram-row-decision',
             // Names WHICH submission this per-row select decides -- the bulk select
-            // at the top of the page already has an sr-only label (WCAG 4.1.2).
-            'aria-label' => get_string('makedecision', 'mod_confprogram') . ': ' . format_string($submission->title),
+            // at the top of the page already has a visually-hidden label (WCAG 4.1.2).
+            'aria-label' => get_string('makedecision', 'mod_confprogram') . ': ' . field_formatter::plain_title($submission),
         ]
     ) . html_writer::tag('button', get_string('savedecision', 'mod_confprogram'), [
         'type'  => 'submit',
@@ -329,8 +329,8 @@ $titlecellfor = static function (\stdClass $submission) use (
             'returnurl'    => $decisionsreturnurl->out(false),
         ]);
         $titlecell .= ' ' . html_writer::link($editurl, get_string('edit'), [
-            'class'      => 'ml-2',
-            'aria-label' => get_string('editsubmissionlink', 'mod_confprogram', format_string($submission->title)),
+            'class'      => 'ms-2',
+            'aria-label' => get_string('editsubmissionlink', 'mod_confprogram', field_formatter::plain_title($submission)),
         ]);
     }
     return $titlecell;
@@ -373,7 +373,7 @@ if ($decorated) {
         'bulkdecision',
         '',
         ['' => get_string('makedecision', 'mod_confprogram')],
-        ['class' => 'mr-2']
+        ['class' => 'me-2']
     );
     // Set to 1 by decisions.js once its dialog is confirmed; left at 0 (no JavaScript),
     // the server shows its own confirm page first.
@@ -469,7 +469,7 @@ if ($decorated) {
 
         $checkboxattributes = [
             'class'      => 'mod_confprogram-row-checkbox',
-            'aria-label' => get_string('selectsubmission', 'mod_confprogram', format_string($submission->title)),
+            'aria-label' => get_string('selectsubmission', 'mod_confprogram', field_formatter::plain_title($submission)),
             // Plain text for the bulk confirmation dialog, which lists each title and its
             // current status (decisions.js inserts them as text, never as HTML).
             'data-title'  => format_string($submission->title, true, ['escape' => false]),

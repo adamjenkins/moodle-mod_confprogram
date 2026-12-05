@@ -320,4 +320,45 @@ final class provider_test extends provider_testcase {
         $this->assertFalse($DB->record_exists('confprogram_review', ['reviewerid' => $fixture['reviewer']->id]));
         $this->assertFalse($DB->record_exists('confprogram_favourite', ['userid' => $fixture['fan']->id]));
     }
+
+    /**
+     * The tables' saved sort and hidden columns (core flexible_table keeps them in a
+     * flextable_<table id> user preference) are declared in the metadata and exported with
+     * the user's preferences (preflight 2026-12-06, 4a).
+     */
+    public function test_table_preferences_are_declared_and_exported(): void {
+        $this->resetAfterTest();
+        $names = [
+            'flextable_mod_confprogram-decisions',
+            'flextable_mod_confprogram-pendingreviews',
+            'flextable_mod_confprogram-completedreviews',
+            'flextable_mod_confprogram-selfselect',
+            'flextable_mod_confprogram-assign',
+            'flextable_mod_confprogram-unvetted',
+            'flextable_mod_confprogram-pendingnotifications',
+            'flextable_mod_confprogram-index',
+        ];
+        $collection = provider::get_metadata(new \core_privacy\local\metadata\collection('mod_confprogram'));
+        $declared = [];
+        foreach ($collection->get_collection() as $item) {
+            if ($item instanceof \core_privacy\local\metadata\types\user_preference) {
+                $declared[] = $item->get_name();
+            }
+        }
+        $this->assertEqualsCanonicalizing($names, $declared);
+
+        $this->assertTrue(
+            is_subclass_of(provider::class, \core_privacy\local\request\user_preference_provider::class),
+            'The provider does not export user preferences'
+        );
+        $user = $this->getDataGenerator()->create_user();
+        $other = $this->getDataGenerator()->create_user();
+        $value = json_encode(['collapse' => ['type' => true], 'sortby' => ['average' => SORT_DESC]]);
+        set_user_preference('flextable_mod_confprogram-decisions', $value, $user);
+        set_user_preference('flextable_mod_confprogram-assign', $value, $other);
+        provider::export_user_preferences((int) $user->id);
+        $exported = (array) writer::with_context(\context_system::instance())->get_user_preferences('mod_confprogram');
+        $this->assertSame(['flextable_mod_confprogram-decisions'], array_keys($exported));
+        $this->assertSame($value, $exported['flextable_mod_confprogram-decisions']->value);
+    }
 }

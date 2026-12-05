@@ -1,13 +1,13 @@
 # camp listing manifest — descriptive content for your plugin's page.
 # Edit freely and commit; camp ingests this file at each tagged release.
 # Schema: https://camp-registry.org/schema/listing.schema.json
-name: Conference Program
-summary: 'Conference Program is a Moodle activity that peer-reviews Conference Submissions proposals with a rubric (optionally blind), records decisions and publishes the accepted programme.'
+name: Conference program
+summary: 'Conference program is a Moodle activity that peer-reviews Conference submissions proposals with a rubric (optionally blind), records decisions and publishes the accepted programme.'
 description: |
-  Conference Program takes the proposals collected by a Conference Submissions
+  Conference program takes the proposals collected by a Conference submissions
   activity (`mod_confsubmissions`) through peer review, then publishes the
   accepted sessions to attendees. It is part of the Conference Tools suite,
-  with Conference Submissions, Conference Scheduler and Conference Check-in.
+  with Conference submissions, Conference scheduler and Conference check-in.
 
   **Review phase**
 
@@ -31,8 +31,8 @@ description: |
   the organiser can review before sending.
 
   **Display phase:** the accepted sessions with track, speakers and, from
-  Conference Scheduler, day, time and room; a day selector, a favourites filter
-  and a detail window. Favourites are shared with Conference Scheduler's My
+  Conference scheduler, day, time and room; a day selector, a favourites filter
+  and a detail window. Favourites are shared with Conference scheduler's My
   timetable. The organiser chooses which fields appear in the list and in the
   detail window.
 
@@ -55,7 +55,7 @@ screenshots:
   - path: .camp/screenshots/04-decision-report.png
     caption: 'The Decision report: filters, bulk decisions, each reviewer''s score and the Start a new round link.'
   - path: .camp/screenshots/05-accepted-programme.png
-    caption: 'As an attendee: accepted sessions with track, speakers, time and room (from Conference Scheduler) and favourite stars.'
+    caption: 'As an attendee: accepted sessions with track, speakers, time and room (from Conference scheduler) and favourite stars.'
   - path: .camp/screenshots/06-session-details.png
     caption: The session detail window with the abstract, speakers and the fields the organiser chose to show.
   - path: .camp/screenshots/07-display-settings.png
