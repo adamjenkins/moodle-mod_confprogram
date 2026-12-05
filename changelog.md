@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.1.6] - 2026-12-05
 
 ### Added
 
@@ -27,7 +27,7 @@
     over", which ticks every row whose average is at or above it; any criterion a reviewer scored
     zero is flagged on that reviewer's line ("Zero: <criterion>") and the row is highlighted; each
     reviewer's line links to the completed rubric, read-only, with every criterion's score
-    (`reviewview.php`). The existing bulk confirmation already names the decision and the count.
+    (`reviewview.php`).
   - An optional overall feedback comment box at the bottom of the review form ("Overall feedback
     comment" setting, off by default), as Assignment's feedback comments; presenters see it with
     their reviews. The rubric's own "Show remarks to those being graded" option is unchanged.
