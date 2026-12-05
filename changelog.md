@@ -1,9 +1,22 @@
 # Changelog
 
-## [Unreleased]
+## [0.1.8] - 2026-12-06
+
+Sortable tables, plus fixes from the release preflight audit of 0.1.7
+(`moodle-release-preflight`, 2026-12-06). No database change.
 
 ### Changed
 
+- The plugin's name is in sentence case, as Moodle writes activity names: "Conference program"
+  and "Conference programs" (it was "Conference Program"; owner, 2026-12-06). The sibling
+  plugins are named the same way in the text: Conference submissions, Conference scheduler,
+  Conference check-in.
+- Markup uses Bootstrap 5 classes only (`me-*`, `ms-*`, `visually-hidden`, `bg-secondary`, and
+  flex utilities where `form-inline` was); the Bootstrap 4 names styled nothing on Moodle 5.2
+  and 5.3 (owner, 2026-12-06).
+- Track is left out of the decision report and Assign reviewers only when one track is chosen in
+  the Track filter, which names that track at the top of the page (owner's decision,
+  2026-12-06: the rule added below stays as it is).
 - Decision report (owner, 2026-12-05):
   - Click a column header to sort, ascending or descending: Title, Speakers (first speaker),
     Presentation type and Track alphabetically; Round and Average by number, with submissions
@@ -32,6 +45,17 @@
     rubric table (criteria in the rubric's order); and the no-JavaScript bulk confirmation page
     (a sort link would lose the selection being confirmed).
 - Test generator: `create_submission()`, and Behat's `mod_confprogram > submissions`.
+
+### Fixed
+
+- Privacy: the tables' saved sort and hidden columns (core `flexible_table` preferences
+  `flextable_mod_confprogram-*`) are declared in the provider's metadata and exported with the
+  user's preferences.
+- Uninstalling the plugin removes those preferences (`db/uninstall.php`); core's uninstall
+  leaves a plugin's user preferences behind.
+- Screen readers read a title with an ampersand as written ("Q&A", not "Q&amp;A") in the
+  aria-labels of the decision report, Assign reviewers and the review queue's buttons: the
+  title was escaped twice.
 
 ## [0.1.7] - 2026-12-05
 

@@ -1,25 +1,31 @@
 # Changes
 
-## v0.1.7
+## v0.1.8
 
-Fixes from a pre-submission audit of 0.1.6. No database change.
+Sortable tables, sentence-case names and fixes from a pre-submission audit of 0.1.7. No
+database change.
 
-- Privacy: a reviewer's rubric scores and remarks (stored by Moodle's advanced grading) are now
-  part of their data export and are erased with their reviews, for one user, a list of users and
-  a whole activity. The provider names the core grading subsystem in its metadata.
-- Security: reviewer names in the "Assign reviewer" list on the Assign reviewers page are now
-  escaped.
-- Course reset also removes the reviewers' rubric scores and remarks, instead of leaving them
-  behind without their grading instance.
-- Restore keeps the phase, allocation method, reviewers needed, decisions and notification types
-  within the values the forms allow, and an optional field's Display setting now follows the field
-  to its restored id.
-- A Resubmit decision puts an accepted or rejected submission back to "submitted" as soon as it
-  is recorded, so the speaker can edit it from the resubmit link (Conference Submissions 0.1.8
-  refuses an owner's edit once a submission is accepted or rejected).
-- `mod/confprogram:managenotifications` now carries `RISK_SPAM` as well as `RISK_XSS`.
-- The "too many texts" error of `mod_confprogram_format_rubric_text` is a translatable string.
-- Each `PARAM_RAW` input and return value states why it is raw and where it is cleaned or escaped.
-- First Behat feature: which Conference Program pages organisers, reviewers and students see.
+- Every list sorts from its column headers, ascending and descending, and each user's choice is
+  kept: the decision report, the review queue (pending, completed and self-select lists, each on
+  its own), Assign reviewers, Unvetted submissions, Pending notifications and the activity index.
+- Decision report:
+  - Average sorts highest first on its first click, ties go to the title, and submissions with no
+    review come last, so the organiser can decide from the top down to the borderline. Passing
+    grade, "Select all over" and Apply to selected work on the sorted rows.
+  - Every column except the checkbox and Title can be hidden and shown again from its header.
+  - Every cell wraps, and each criterion scored zero has its own badge, so the whole table, the
+    per-row decision included, fits a 1400 px window. Phones still scroll it.
+  - Track is left out when one track is chosen in the Track filter, which names it at the top of
+    the page, and Latest decision when the filter is "Not yet decided". Assign reviewers leaves
+    out Track the same way.
+- The plugin is named in sentence case: "Conference program" (was "Conference Program").
+- Markup uses Bootstrap 5 classes only; the old Bootstrap 4 names styled nothing on Moodle 5.2
+  and 5.3.
+- Privacy: the tables' saved sort and hidden columns are declared and exported, and uninstalling
+  the plugin removes them.
+- Screen readers read a title with an ampersand correctly in the row controls' labels (it was
+  escaped twice).
+- Tests: PHPUnit sort tests for every table, the score-sort bulk path, and the fixes above;
+  Behat scenarios for sorting and hiding a decision report column and sorting the review queue.
 
 See `changelog.md` for the full development history.
