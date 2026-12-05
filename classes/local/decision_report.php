@@ -58,11 +58,11 @@ final class decision_report {
      * Filters an already-decorated set down to a single decision-status bucket.
      *
      * @param array $decorated The id-keyed output of decorate_submissions()
-     * @param string $status '' (no filter), 'none' (no decision yet), or a decision value
+     * @param string $status '' or 'all' (no filter), 'none' (no decision yet), or a decision value
      * @return array The same id-keyed shape, filtered
      */
     public static function filter_by_decision_status(array $decorated, string $status): array {
-        if ($status === '') {
+        if ($status === '' || $status === 'all') {
             return $decorated;
         }
 
@@ -72,6 +72,100 @@ final class decision_report {
             }
             return $row->latestdecision !== null && $row->latestdecision->decision === $status;
         });
+    }
+
+    /**
+     * The average of a submission's reviewer scores: the mean of the completed reviews'
+     * grades, ignoring reviews with no grade. "Over <grade>" in the bulk selection means
+     * this average (MoodleMoot Japan 2027 spec, decided in chat).
+     *
+     * @param \stdClass[] $reviews confprogram_review rows (e.g. a decorated row's ->reviews)
+     * @return float|null The average, or null when no review has a grade
+     */
+    public static function average_grade(array $reviews): ?float {
+        $grades = [];
+        foreach ($reviews as $review) {
+            if ($review->grade !== null) {
+                $grades[] = (float) $review->grade;
+            }
+        }
+        return $grades ? array_sum($grades) / count($grades) : null;
+    }
+
+    /**
+     * The submissions "Select all over <grade>" ticks: those whose average reviewer score
+     * reaches the passing grade (a passing grade of 60 passes an average of exactly 60).
+     * Submissions with no graded review are never selected.
+     *
+     * @param array $decorated The id-keyed output of decorate_submissions()
+     * @param float $passinggrade The passing grade
+     * @return int[] Submission ids
+     */
+    public static function ids_at_or_over(array $decorated, float $passinggrade): array {
+        $ids = [];
+        foreach ($decorated as $id => $row) {
+            $average = self::average_grade($row->reviews);
+            if ($average !== null && $average >= $passinggrade) {
+                $ids[] = (int) $id;
+            }
+        }
+        return $ids;
+    }
+
+    /**
+     * The criteria each review scored zero, for the report's zero-score flag. Reads the
+     * filled rubric (a level worth 0 points) or marking guide (a score of 0) behind each
+     * completed review's grading instance.
+     *
+     * @param \context $context The confprogram module context, for multilang criterion text
+     * @param \stdClass[] $reviews Completed confprogram_review rows
+     * @return array<int, string[]> Plain-text criterion names keyed by review id; reviews
+     *     with no zero are absent
+     */
+    public static function get_zero_scores(\context $context, array $reviews): array {
+        global $DB;
+
+        $reviewbyinstance = [];
+        foreach ($reviews as $review) {
+            if (!empty($review->gradinginstanceid)) {
+                $reviewbyinstance[(int) $review->gradinginstanceid] = (int) $review->id;
+            }
+        }
+        if (!$reviewbyinstance) {
+            return [];
+        }
+
+        $dbman = $DB->get_manager();
+        [$insql, $params] = $DB->get_in_or_equal(array_keys($reviewbyinstance));
+        $rows = [];
+        if ($dbman->table_exists('gradingform_rubric_fillings')) {
+            $rows = array_merge($rows, array_values($DB->get_records_sql(
+                "SELECT f.id, f.instanceid, c.description, c.sortorder
+                   FROM {gradingform_rubric_fillings} f
+                   JOIN {gradingform_rubric_levels} l ON l.id = f.levelid
+                   JOIN {gradingform_rubric_criteria} c ON c.id = f.criterionid
+                  WHERE f.instanceid $insql AND l.score = 0
+               ORDER BY c.sortorder, f.id",
+                $params
+            )));
+        }
+        if ($dbman->table_exists('gradingform_guide_fillings')) {
+            $rows = array_merge($rows, array_values($DB->get_records_sql(
+                "SELECT f.id, f.instanceid, c.shortname AS description, c.sortorder
+                   FROM {gradingform_guide_fillings} f
+                   JOIN {gradingform_guide_criteria} c ON c.id = f.criterionid
+                  WHERE f.instanceid $insql AND f.score = 0
+               ORDER BY c.sortorder, f.id",
+                $params
+            )));
+        }
+
+        $result = [];
+        foreach ($rows as $row) {
+            $reviewid = $reviewbyinstance[(int) $row->instanceid];
+            $result[$reviewid][] = rubric_text::format((string) $row->description, $context);
+        }
+        return $result;
     }
 
     /**
@@ -98,8 +192,7 @@ final class decision_report {
     /**
      * Records the same decision for every valid submission in a batch,
      * re-verifying instance membership and unvetted-exclusion per id. Unvetted
-     * ids are skipped because the bulk toolbar belongs to the reviewed-submissions
-     * table; they get their decision through apply_single_decision(). An invalid
+     * ids are skipped: they are accepted automatically and take no decision. An invalid
      * id in the batch is silently skipped, not an error -- a stale or crafted
      * id must never abort the whole batch or leak which ids were valid,
      * mirroring assign.php's existing assigngroup bulk handler.
@@ -150,12 +243,11 @@ final class decision_report {
 
     /**
      * Records one decision for one submission: decisions.php's per-row "Save decision"
-     * handler. Unlike apply_bulk_decision(), unvetted submissions are NOT excluded: they
-     * skip peer review, not the decision, and an organiser accepts an invited keynote or
-     * panel here so that the Display list and Conference Scheduler (which both require an
-     * 'accept' decision) pick it up. Resubmit is refused for an unvetted submission, since
-     * it asks for another review round the submission is exempt from. Instance membership
-     * is still re-verified, so a crafted id from another course is refused.
+     * handler. Unvetted submissions are refused: since the MoodleMoot Japan 2027 spec
+     * (owner, 2026-12-05) they are accepted automatically and never appear in the decision
+     * report (see api::is_accepted()), so there is no decision to make. (From 0.1.4 until
+     * then an organiser recorded their Accept here.) Instance membership is still
+     * re-verified, so a crafted id from another course is refused.
      *
      * @param int $confprogramid The confprogram instance id
      * @param int $confsubmissionsinstanceid The confsubmissions instance this confprogram vets
@@ -176,7 +268,7 @@ final class decision_report {
         if (!in_array($decision, ['accept', 'reject', 'resubmit', 'waitlist'], true)) {
             return false;
         }
-        if ($decision === 'resubmit' && in_array($submissionid, array_map('intval', $unvettedids), true)) {
+        if (in_array($submissionid, array_map('intval', $unvettedids), true)) {
             return false;
         }
 

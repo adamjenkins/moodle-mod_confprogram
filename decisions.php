@@ -19,8 +19,14 @@
  * submissions with their current round's completed reviews, letting an
  * editing role record an Accept/Reject/Resubmit/Waitlist call individually
  * or in bulk across a checked selection. Unvetted submissions (exempt from
- * review) follow in a separate table of their own, where an organiser records
- * their decision (typically Accept) one row at a time.
+ * review) never appear: they are accepted automatically (MoodleMoot Japan 2027
+ * spec, owner 2026-12-05; see \mod_confprogram\api::is_accepted()).
+ *
+ * The report opens filtered to "Not yet decided" (the organiser can pick "All").
+ * Each row shows the average of its reviewer scores, which the bulk toolbar's
+ * "Select all over" uses with the passing grade typed beside it; any criterion a
+ * reviewer scored zero is flagged on that reviewer's line, which links to the
+ * completed rubric (reviewview.php).
  *
  * See \mod_confprogram\local\rounds for the round-derivation rules this page
  * relies on. In short: a submission whose most recent decision is 'resubmit'
@@ -45,7 +51,8 @@ use mod_confsubmissions\api as submissions_api;
 
 $id = required_param('id', PARAM_INT);
 $filtertrack = optional_param('trackid', '', PARAM_INT);
-$filterstatus = optional_param('decisionstatus', '', PARAM_ALPHA);
+// Opens on "Not yet decided"; "all" lifts the filter.
+$filterstatus = optional_param('decisionstatus', 'none', PARAM_ALPHA);
 
 [$course, $cm] = get_course_and_cm_from_cmid($id, 'confprogram');
 $confprogram = $DB->get_record('confprogram', ['id' => $cm->instance], '*', MUST_EXIST);
@@ -70,9 +77,7 @@ $returnurlparams = ['id' => $cm->id];
 if ($filtertrack !== '') {
     $returnurlparams['trackid'] = $filtertrack;
 }
-if ($filterstatus !== '') {
-    $returnurlparams['decisionstatus'] = $filterstatus;
-}
+$returnurlparams['decisionstatus'] = $filterstatus;
 $decisionsreturnurl = new moodle_url('/mod/confprogram/decisions.php', $returnurlparams);
 
 // Review-phase-only screen: block state-changing actions here too, not just rendering.
@@ -118,9 +123,7 @@ if (data_submitted()) {
 
     $decidesubmissionid = optional_param('decidesubmissionid', 0, PARAM_INT);
 
-    // Unvetted submissions are allowed here (they skip review, not the decision): the
-    // "Unvetted submissions" table below posts to this same handler. Resubmit is refused
-    // for them, since it asks for another review round they are exempt from.
+    // Unvetted submissions are refused here: they are accepted automatically.
     if ($decidesubmissionid) {
         $decision = optional_param('decision_' . $decidesubmissionid, '', PARAM_ALPHA);
         $saved = decision_report::apply_single_decision(
@@ -182,7 +185,7 @@ echo html_writer::label(get_string('track', 'mod_confsubmissions'), 'menutrackid
 echo html_writer::select($trackfilteroptions, 'trackid', $filtertrack, null, ['class' => 'mr-3']);
 
 $statusfilteroptions = [
-    ''         => get_string('alldecisionstatuses', 'mod_confprogram'),
+    'all'      => get_string('alldecisionstatuses', 'mod_confprogram'),
     'none'     => get_string('nodecisionyet', 'mod_confprogram'),
     'accept'   => get_string('decision_accept', 'mod_confprogram'),
     'reject'   => get_string('decision_reject', 'mod_confprogram'),
@@ -200,20 +203,14 @@ if ($filtertrack) {
     $filters['trackid'] = $filtertrack;
 }
 $submissions = submissions_api::get_submissions_for_instance($confsubmissionscm->instance, $filters);
-$unvettedsubmissions = [];
 foreach ($unvettedids as $uid) {
-    if (isset($submissions[$uid])) {
-        $unvettedsubmissions[$uid] = $submissions[$uid];
-    }
     unset($submissions[$uid]);
 }
 
 $decorated = decision_report::decorate_submissions((int) $confprogram->id, $submissions);
 $decorated = decision_report::filter_by_decision_status($decorated, $filterstatus);
-$decoratedunvetted = decision_report::decorate_submissions((int) $confprogram->id, $unvettedsubmissions);
-$decoratedunvetted = decision_report::filter_by_decision_status($decoratedunvetted, $filterstatus);
 
-if (!$decorated && !$decoratedunvetted) {
+if (!$decorated) {
     echo $OUTPUT->notification(get_string('nosubmissionsfound', 'mod_confsubmissions'), 'info');
     echo $OUTPUT->footer();
     exit;
@@ -227,7 +224,7 @@ $canviewidentity = identity::can_view_identity($context);
 // for a user who may not see them.
 $listedids = array_map(
     static fn(\stdClass $row): int => (int) $row->submission->id,
-    array_merge(array_values($decorated), array_values($decoratedunvetted))
+    array_values($decorated)
 );
 $showauthors = identity::can_view_decision_authors($confprogram, $context);
 $speakernames = $showauthors ? submissions_api::get_speaker_display_names($listedids) : [];
@@ -259,7 +256,6 @@ foreach ($validdecisions as $decision) {
     $decisionoptions[$decision] = get_string('decision_' . $decision, 'mod_confprogram');
 }
 
-// Per-row cells shared by the main table and the unvetted table below.
 $decisioncellfor = static function (?\stdClass $latestdecision): string {
     return $latestdecision
         ? get_string('lastdecision', 'mod_confprogram', [
@@ -268,8 +264,6 @@ $decisioncellfor = static function (?\stdClass $latestdecision): string {
         ])
         : get_string('nodecisionyet', 'mod_confprogram');
 };
-// Unvetted rows get no Resubmit option: it asks for another review round they are exempt from.
-$unvetteddecisionoptions = array_diff_key($decisionoptions, ['resubmit' => true]);
 $decisioncontrolfor = static function (\stdClass $submission, array $options): string {
     return html_writer::select(
         $options,
@@ -327,8 +321,29 @@ if ($decorated) {
     echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'id', 'value' => $cm->id]);
     echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
 
-    echo html_writer::start_tag('div', ['class' => 'mod_confprogram-bulk-toolbar form-inline mb-3']);
-    echo html_writer::label(get_string('makedecision', 'mod_confprogram'), 'menubulkdecision', false, ['class' => 'sr-only']);
+    echo html_writer::start_tag('div', ['class' => 'mod_confprogram-bulk-toolbar d-flex flex-wrap align-items-center gap-2 mb-3']);
+    // Passing grade + "Select all over": ticks every row whose average reviewer score
+    // reaches the grade (decision_report::ids_at_or_over() is the rule; decisions.js
+    // applies it to each row checkbox's data-average).
+    echo html_writer::label(get_string('passinggrade', 'mod_confprogram'), 'mod_confprogram-passinggrade', false);
+    echo html_writer::empty_tag('input', [
+        'type'  => 'number',
+        'id'    => 'mod_confprogram-passinggrade',
+        'class' => 'form-control mod_confprogram-passinggrade',
+        'style' => 'width: 6em',
+        'min'   => 0,
+        'step'  => 'any',
+    ]);
+    echo html_writer::tag('button', get_string('selectallover', 'mod_confprogram'), [
+        'type'  => 'button',
+        'class' => 'btn btn-outline-secondary mod_confprogram-select-over me-3',
+    ]);
+    echo html_writer::label(
+        get_string('makedecision', 'mod_confprogram'),
+        'menubulkdecision',
+        false,
+        ['class' => 'visually-hidden']
+    );
     echo html_writer::select(
         $decisionoptions,
         'bulkdecision',
@@ -356,18 +371,21 @@ if ($decorated) {
         get_string('track', 'mod_confsubmissions'),
         get_string('round', 'mod_confprogram'),
         get_string('lastdecisioncolumn', 'mod_confprogram'),
+        get_string('averagegrade', 'mod_confprogram'),
         get_string('reviews', 'mod_confprogram'),
         get_string('makedecision', 'mod_confprogram'),
     ];
     $table->attributes['class'] = 'generaltable';
 
-    foreach ($decorated as $row) {
-        $submission = $row->submission;
+    foreach ($decorated as $decoratedrow) {
+        $submission = $decoratedrow->submission;
+        $average = decision_report::average_grade($decoratedrow->reviews);
+        $zeroscores = decision_report::get_zero_scores($context, $decoratedrow->reviews);
 
-        if ($row->reviews) {
+        if ($decoratedrow->reviews) {
             $lines = [];
             $anonymousindex = 1;
-            foreach ($row->reviews as $review) {
+            foreach ($decoratedrow->reviews as $review) {
                 if ($canviewidentity) {
                     $reviewer = \core_user::get_user($review->reviewerid);
                     $reviewerlabel = $reviewer ? fullname($reviewer) : '-';
@@ -375,69 +393,53 @@ if ($decorated) {
                     $reviewerlabel = get_string('anonymousreviewer', 'mod_confprogram', $anonymousindex);
                     $anonymousindex++;
                 }
-                $lines[] = s($reviewerlabel) . ': ' . ($review->grade !== null ? format_float($review->grade, 2) : '-');
+                $line = s($reviewerlabel) . ': ' . ($review->grade !== null ? format_float($review->grade, 2) : '-');
+                // The completed rubric, read-only, with every criterion score of this reviewer.
+                $line .= ' ' . html_writer::link(
+                    new moodle_url('/mod/confprogram/reviewview.php', ['id' => $cm->id, 'reviewid' => $review->id]),
+                    get_string('viewrubric', 'mod_confprogram'),
+                    ['aria-label' => get_string('viewrubricof', 'mod_confprogram', $reviewerlabel)]
+                );
+                if (!empty($zeroscores[(int) $review->id])) {
+                    $line .= ' ' . html_writer::span(
+                        get_string('zeroscoreflag', 'mod_confprogram', s(implode(', ', $zeroscores[(int) $review->id]))),
+                        'badge bg-danger mod_confprogram-zero-flag'
+                    );
+                }
+                $lines[] = $line;
             }
             $reviewscell = implode(html_writer::empty_tag('br'), $lines);
         } else {
             $reviewscell = get_string('noreviewsyet', 'mod_confprogram');
         }
 
-        $table->data[] = [
-            html_writer::checkbox('submissionids[]', $submission->id, false, '', [
-                'class'      => 'mod_confprogram-row-checkbox',
-                'aria-label' => get_string('selectsubmission', 'mod_confprogram', format_string($submission->title)),
-            ]),
+        $checkboxattributes = [
+            'class'      => 'mod_confprogram-row-checkbox',
+            'aria-label' => get_string('selectsubmission', 'mod_confprogram', format_string($submission->title)),
+        ];
+        if ($average !== null) {
+            $checkboxattributes['data-average'] = $average;
+        }
+        $cells = [
+            html_writer::checkbox('submissionids[]', $submission->id, false, '', $checkboxattributes),
             $titlecellfor($submission),
             ...$extracellsfor($submission),
             field_formatter::get_track_pill_html($submission),
-            $row->round,
-            $decisioncellfor($row->latestdecision),
+            $decoratedrow->round,
+            $decisioncellfor($decoratedrow->latestdecision),
+            $average !== null ? format_float($average, 2) : '-',
             $reviewscell,
             $decisioncontrolfor($submission, $decisionoptions),
         ];
+        $tablerow = new html_table_row($cells);
+        if ($zeroscores) {
+            // The whole row is marked too, so a zero stands out when scanning the report.
+            $tablerow->attributes['class'] = 'mod_confprogram-zero-row';
+        }
+        $table->data[] = $tablerow;
     }
 
     echo html_writer::table($table);
-    echo html_writer::end_tag('form');
-}
-
-// Unvetted submissions skip peer review but still need a decision (typically Accept) before
-// the Display list or Conference Scheduler will show them. Their own form: no bulk toolbar,
-// no review columns; the per-row button posts to the same decidesubmissionid handler.
-if ($decoratedunvetted) {
-    echo $OUTPUT->heading(
-        get_string('unvettedsubmissions', 'mod_confprogram'),
-        $PAGE->activityheader->get_heading_level() + 1
-    );
-    echo html_writer::tag('p', get_string('unvetteddecisions_desc', 'mod_confprogram'));
-
-    echo html_writer::start_tag('form', [
-        'method' => 'post',
-        'action' => $pageurl->out_omit_querystring(),
-        'id'     => 'mod_confprogram-unvetted-decisions-form',
-    ]);
-    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'id', 'value' => $cm->id]);
-    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
-
-    $unvettedtable = new html_table();
-    $unvettedtable->head = [
-        get_string('title', 'mod_confsubmissions'),
-        ...$extrahead,
-        get_string('track', 'mod_confsubmissions'),
-        get_string('lastdecisioncolumn', 'mod_confprogram'),
-        get_string('makedecision', 'mod_confprogram'),
-    ];
-    $unvettedtable->attributes['class'] = 'generaltable';
-    foreach ($decoratedunvetted as $row) {
-        $unvettedtable->data[] = [
-            $titlecellfor($row->submission),
-            ...$extracellsfor($row->submission),
-            field_formatter::get_track_pill_html($row->submission),
-            $decisioncellfor($row->latestdecision),
-            $decisioncontrolfor($row->submission, $unvetteddecisionoptions),
-        ];
-    }
-    echo html_writer::table($unvettedtable);
     echo html_writer::end_tag('form');
 }
 

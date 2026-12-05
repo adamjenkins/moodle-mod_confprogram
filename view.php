@@ -294,7 +294,7 @@ if ($confprogram->phase === 'review') {
         echo $OUTPUT->heading(get_string('myreviews', 'mod_confprogram'), $headinglevel);
         foreach ($reviewsections as $reviewsection) {
             echo $OUTPUT->heading(format_string($reviewsection['submission']->title), $headinglevel + 1);
-            echo review_display::render($context, $reviewsection['reviews']);
+            echo review_display::render($context, $reviewsection['reviews'], (bool) $confprogram->overallfeedback);
         }
     }
 } else if ($confprogram->phase === 'display') {

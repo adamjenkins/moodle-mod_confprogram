@@ -16,6 +16,7 @@
 
 namespace mod_confprogram;
 
+use mod_confprogram\local\conflict;
 use mod_confprogram\local\rounds;
 use mod_confsubmissions\api as submissions_api;
 
@@ -74,11 +75,23 @@ class api {
      * resubmit round, the decision with the highest round (ties broken by most
      * recent timecreated) is returned.
      *
+     * An unvetted submission is accepted automatically, with no decision row (MoodleMoot
+     * Japan 2027 spec, owner 2026-12-05: "Unvetted submissions are accepted automatically
+     * ... they are simply part of the programme"), so for one this returns an 'accept'
+     * record built from its confprogram_unvetted row (id 0, decidedby = who flagged it).
+     * mod_confscheduler's chain-of-custody check reads this method, so an unvetted
+     * submission can be scheduled without anyone recording a decision.
+     *
      * @param int $submissionid The mod_confsubmissions confsubmissions_submission id
      * @return \stdClass|null The confprogram_decision record, or null if not found
      */
     public static function get_decision(int $submissionid): ?\stdClass {
         global $DB;
+
+        $unvetted = $DB->get_records('confprogram_unvetted', ['submissionid' => $submissionid], 'id ASC', '*', 0, 1);
+        if ($unvetted) {
+            return self::unvetted_acceptance(reset($unvetted));
+        }
 
         $decisions = $DB->get_records(
             'confprogram_decision',
@@ -90,6 +103,45 @@ class api {
         );
 
         return $decisions ? reset($decisions) : null;
+    }
+
+    /**
+     * The decision-shaped 'accept' record that stands for an unvetted submission's automatic
+     * acceptance. Never stored: no confprogram_decision row exists for it.
+     *
+     * @param \stdClass $unvetted The confprogram_unvetted record
+     * @return \stdClass
+     */
+    public static function unvetted_acceptance(\stdClass $unvetted): \stdClass {
+        return (object) [
+            'id'           => 0,
+            'confprogram'  => (int) $unvetted->confprogram,
+            'submissionid' => (int) $unvetted->submissionid,
+            'decision'     => 'accept',
+            'round'        => 1,
+            'decidedby'    => (int) $unvetted->setby,
+            'notifiedtime' => 0,
+            'superseded'   => 0,
+            'timecreated'  => (int) $unvetted->timecreated,
+        ];
+    }
+
+    /**
+     * Whether a submission is accepted in one confprogram instance: flagged unvetted there
+     * (accepted automatically), or its latest decision there is 'accept'.
+     *
+     * @param int $confprogramid The confprogram instance id
+     * @param int $submissionid The mod_confsubmissions confsubmissions_submission id
+     * @return bool
+     */
+    public static function is_accepted(int $confprogramid, int $submissionid): bool {
+        global $DB;
+
+        if ($DB->record_exists('confprogram_unvetted', ['confprogram' => $confprogramid, 'submissionid' => $submissionid])) {
+            return true;
+        }
+        $latest = rounds::get_latest_decision($confprogramid, $submissionid);
+        return $latest !== null && $latest->decision === 'accept';
     }
 
     /**
@@ -291,11 +343,20 @@ class api {
      * user is assigned to review, either directly or via reviewer group
      * membership.
      *
+     * Submissions the user presents on (co-authors included) are left out unless
+     * $includepresenting is set: a presenter can never review their own submission, even
+     * when a reviewer group they belong to, or an older assignment, covers it.
+     *
      * @param int $confprogramid The confprogram instance id
      * @param int $userid The reviewer's user id
+     * @param bool $includepresenting Keep submissions the user presents on
      * @return int[] Distinct submission ids, not in any particular order
      */
-    public static function get_assigned_submission_ids_for_user(int $confprogramid, int $userid): array {
+    public static function get_assigned_submission_ids_for_user(
+        int $confprogramid,
+        int $userid,
+        bool $includepresenting = false
+    ): array {
         global $DB;
 
         $submissionids = $DB->get_fieldset_select(
@@ -316,20 +377,41 @@ class api {
             }
         }
 
-        return array_values(array_unique(array_map('intval', $submissionids)));
+        $submissionids = array_values(array_unique(array_map('intval', $submissionids)));
+        if ($includepresenting || !$submissionids) {
+            return $submissionids;
+        }
+
+        return array_values(array_diff($submissionids, conflict::filter_presenter_submissions($userid, $submissionids)));
     }
 
     /**
      * Assigns an individual reviewer to a submission. A no-op (returns the
      * existing row's id) if this exact assignment already exists.
      *
+     * Refuses a reviewer listed as a presenter on the submission, co-authors included
+     * (MoodleMoot Japan 2027 spec: "A reviewer must never be able to review a submission
+     * on which they are listed as a presenter ... Apply the same rule to manual
+     * allocation"). Checked here, in the one write path every allocation takes.
+     *
      * @param int $confprogramid The confprogram instance id
      * @param int $submissionid The mod_confsubmissions confsubmissions_submission id
      * @param int $reviewerid The reviewer's user id
+     * @param bool $selfselected Whether the reviewer chose it themselves (self-select)
      * @return int The confprogram_assignment id
+     * @throws \moodle_exception error:reviewerispresenter when the reviewer presents on it
      */
-    public static function assign_reviewer(int $confprogramid, int $submissionid, int $reviewerid): int {
+    public static function assign_reviewer(
+        int $confprogramid,
+        int $submissionid,
+        int $reviewerid,
+        bool $selfselected = false
+    ): int {
         global $DB;
+
+        if (conflict::is_presenter($reviewerid, $submissionid)) {
+            throw new \moodle_exception('error:reviewerispresenter', 'mod_confprogram');
+        }
 
         $existing = $DB->get_field('confprogram_assignment', 'id', [
             'confprogram'  => $confprogramid,
@@ -345,6 +427,7 @@ class api {
             'submissionid'    => $submissionid,
             'reviewerid'      => $reviewerid,
             'reviewergroupid' => null,
+            'selfselected'    => $selfselected ? 1 : 0,
             'timecreated'     => time(),
         ]);
     }
@@ -496,6 +579,26 @@ class api {
             'grade'             => $grade,
             'timecreated'       => $now,
             'timemodified'      => $now,
+        ]);
+    }
+
+    /**
+     * Stores a review's overall feedback comment (the optional box below the grading
+     * form). Blank text is stored as null.
+     *
+     * @param int $reviewid The confprogram_review id
+     * @param string $text The comment
+     * @param int $format Its text format
+     * @return void
+     */
+    public static function set_review_feedback(int $reviewid, string $text, int $format): void {
+        global $DB;
+
+        $DB->update_record('confprogram_review', (object) [
+            'id'             => $reviewid,
+            'feedback'       => trim(strip_tags($text)) === '' ? null : $text,
+            'feedbackformat' => $format,
+            'timemodified'   => time(),
         ]);
     }
 
@@ -692,11 +795,22 @@ class api {
             ['confprogramid' => $confprogramid]
         );
 
+        $unvettedids = $DB->get_fieldset_select('confprogram_unvetted', 'submissionid', 'confprogram = ?', [$confprogramid]);
+
         foreach ($submissionids as $submissionid) {
+            if (in_array($submissionid, $unvettedids)) {
+                continue;
+            }
             $latest = rounds::get_latest_decision($confprogramid, (int) $submissionid);
             if ($latest) {
                 self::sync_one_submission_status_to_confsubmissions($latest->decision, (int) $submissionid);
             }
+        }
+
+        // Unvetted submissions are accepted automatically (no decision row): they become
+        // "accepted" in mod_confsubmissions at the same moment as everything else.
+        foreach ($unvettedids as $submissionid) {
+            self::sync_one_submission_status_to_confsubmissions('accept', (int) $submissionid);
         }
     }
 

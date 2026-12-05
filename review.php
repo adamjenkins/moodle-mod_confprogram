@@ -17,7 +17,9 @@
 /**
  * Reviewer-facing screens for mod_confprogram: with no "submissionid" param,
  * shows the current user's review queue (assigned submissions still needing
- * a review for the current round, plus ones already reviewed). With a
+ * a review for the current round, plus ones already reviewed) and, when the
+ * instance uses reviewer self-select, the submissions that still need
+ * reviewers, each with a button to take it (\mod_confprogram\local\self_select). With a
  * "submissionid" param, shows the submission content plus the rubric review
  * form for that submission.
  *
@@ -32,11 +34,13 @@ require_once($CFG->dirroot . '/grade/grading/lib.php');
 
 use mod_confprogram\api;
 use mod_confprogram\form\review_form;
+use mod_confprogram\local\conflict;
 use mod_confprogram\local\field_formatter;
 use mod_confprogram\local\field_settings;
 use mod_confprogram\local\identity;
 use mod_confprogram\local\reviewer_workload;
 use mod_confprogram\local\rounds;
+use mod_confprogram\local\self_select;
 use mod_confsubmissions\api as submissions_api;
 use mod_confsubmissions\local\limits;
 
@@ -72,6 +76,19 @@ $unvettedids = array_map('intval', array_column(
     $DB->get_records('confprogram_unvetted', ['confprogram' => $confprogram->id], '', 'id, submissionid'),
     'submissionid'
 ));
+
+// Self-select: a reviewer takes a submission that still needs reviewers. Every rule (open,
+// not full, not a presenter, right instance) is re-checked in self_select::select().
+if (!$submissionid && data_submitted() && ($chosenid = optional_param('selectsubmission', 0, PARAM_INT))) {
+    require_sesskey();
+    $result = self_select::select($confprogram, (int) $confsubmissionscm->instance, $chosenid, (int) $USER->id);
+    redirect(
+        $queueurl,
+        get_string('selfselect_' . $result, 'mod_confprogram'),
+        null,
+        $result === self_select::RESULT_OK ? \core\output\notification::NOTIFY_SUCCESS : \core\output\notification::NOTIFY_WARNING
+    );
+}
 
 if (!$submissionid) {
     // Review queue mode. No form/redirect involved here, so it's safe to render
@@ -160,6 +177,53 @@ if (!$submissionid) {
         echo $OUTPUT->notification(get_string('noreviewscompleted', 'mod_confprogram'), 'info');
     }
 
+    if (self_select::is_enabled($confprogram)) {
+        echo $OUTPUT->heading(get_string('selfselectsubmissions', 'mod_confprogram'), $headinglevel + 1);
+        $needed = self_select::reviewers_needed($confprogram);
+        echo html_writer::tag('p', get_string('selfselectsubmissions_desc', 'mod_confprogram', $needed));
+        $open = self_select::get_open_submissions($confprogram, (int) $confsubmissionscm->instance, (int) $USER->id);
+        if ($open) {
+            echo html_writer::start_tag('form', ['method' => 'post', 'action' => $queueurl->out_omit_querystring()]);
+            echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'id', 'value' => $cm->id]);
+            echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
+            $typenames = array_map(
+                static fn(\stdClass $type): string => format_string($type->name),
+                submissions_api::get_submission_types((int) $confsubmissionscm->id)
+            );
+            $table = new html_table();
+            $table->head = [get_string('title', 'mod_confsubmissions'), get_string('track', 'mod_confsubmissions')];
+            if ($typenames) {
+                $table->head[] = get_string('submissiontype', 'mod_confsubmissions');
+            }
+            $table->head[] = get_string('reviewersassigned', 'mod_confprogram');
+            $table->head[] = '';
+            $table->attributes['class'] = 'generaltable mod_confprogram-selfselect';
+            foreach ($open as $row) {
+                $cells = [format_string($row->submission->title), field_formatter::get_track_pill_html($row->submission)];
+                if ($typenames) {
+                    $cells[] = $typenames[(int) ($row->submission->submissiontypeid ?? 0)]
+                        ?? get_string('nosubmissiontype', 'mod_confprogram');
+                }
+                $cells[] = get_string('reviewersofneeded', 'mod_confprogram', (object) [
+                    'count'  => $row->reviewercount,
+                    'needed' => $needed,
+                ]);
+                $cells[] = html_writer::tag('button', get_string('selfselectbutton', 'mod_confprogram'), [
+                    'type'       => 'submit',
+                    'name'       => 'selectsubmission',
+                    'value'      => $row->submission->id,
+                    'class'      => 'btn btn-primary btn-sm',
+                    'aria-label' => get_string('selfselectbuttonfor', 'mod_confprogram', format_string($row->submission->title)),
+                ]);
+                $table->data[] = $cells;
+            }
+            echo html_writer::table($table);
+            echo html_writer::end_tag('form');
+        } else {
+            echo $OUTPUT->notification(get_string('noselfselectsubmissions', 'mod_confprogram'), 'info');
+        }
+    }
+
     echo $OUTPUT->footer();
     exit;
 }
@@ -182,6 +246,13 @@ if ($confprogram->phase !== 'review') {
 $submission = submissions_api::get_submission($submissionid);
 if (!$submission || (int) $submission->confsubmissions !== (int) $confsubmissionscm->instance) {
     throw new \moodle_exception('invalidrecord', 'error', '', 'confsubmissions_submission');
+}
+
+// A presenter, co-authors included, can never review their own submission, however they
+// came to be assigned (an organiser, a reviewer group, an assignment made before a
+// co-author was added). Checked first: it tells the user nothing they do not know.
+if (conflict::is_presenter((int) $USER->id, $submissionid)) {
+    throw new \moodle_exception('error:reviewerispresenter', 'mod_confprogram');
 }
 
 // The assignment check MUST run before the unvetted check, not after: mod/confprogram:review
@@ -277,7 +348,17 @@ if ($gradingmethod = $gradingmanager->get_active_method()) {
     $noreviewformnotice = get_string('error:noreviewform', 'mod_confprogram');
 }
 
-$mform = new review_form($pageurl, ['gradinginstance' => $gradinginstance]);
+$mform = new review_form($pageurl, [
+    'gradinginstance' => $gradinginstance,
+    'overallfeedback' => (bool) $confprogram->overallfeedback,
+    'context'         => $context,
+]);
+if ($confprogram->overallfeedback) {
+    $mform->set_data(['feedback_editor' => [
+        'text'   => (string) $existingreview->feedback,
+        'format' => (int) $existingreview->feedbackformat ?: FORMAT_HTML,
+    ]]);
+}
 
 // This is the fix: is_cancelled()/get_data() are checked, and any resulting redirect()
 // fired, BEFORE echo $OUTPUT->header() below -- unlike the previous version of this file,
@@ -307,6 +388,13 @@ if ($mform->is_cancelled()) {
         (int) $gradinginstance->get_id(),
         $storedgrade
     );
+    if ($confprogram->overallfeedback && isset($data->feedback_editor)) {
+        api::set_review_feedback(
+            (int) $reviewitemid,
+            (string) ($data->feedback_editor['text'] ?? ''),
+            (int) ($data->feedback_editor['format'] ?? FORMAT_HTML)
+        );
+    }
 
     redirect($queueurl, get_string('reviewsaved', 'mod_confprogram'), null, \core\output\notification::NOTIFY_SUCCESS);
 }

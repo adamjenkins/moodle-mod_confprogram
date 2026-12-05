@@ -19,6 +19,11 @@
  * each row's own "Save decision" button. This plugin's first AMD module --
  * everything else in mod_confprogram is plain server-rendered forms.
  *
+ * 2026-12-05 (MoodleMoot Japan 2027): "Select all over" ticks every row whose
+ * average reviewer score (the row checkbox's data-average, computed by
+ * decision_report::average_grade()) reaches the passing grade typed beside it,
+ * and unticks the rest -- the same rule as decision_report::ids_at_or_over().
+ *
  * 2026-07-09: the per-row and bulk confirm gates now also cover recording a
  * 'resubmit' decision specifically -- unlike accept/reject/waitlist (deferred
  * until Display phase), resubmit sends its notification IMMEDIATELY, so an
@@ -48,6 +53,45 @@ const wireSelectAll = (root) => {
         root.querySelectorAll('.mod_confprogram-row-checkbox').forEach((checkbox) => {
             checkbox.checked = selectAll.checked;
         });
+    });
+};
+
+/**
+ * "Select all over <grade>": ticks the rows whose average reviewer score is at or above
+ * the passing grade and unticks every other row. Rows without a graded review have no
+ * data-average and are never ticked. An empty or non-numeric grade does nothing.
+ *
+ * @param {HTMLElement} root The decisions form element
+ */
+const wireSelectOver = (root) => {
+    const button = root.querySelector('.mod_confprogram-select-over');
+    const input = root.querySelector('.mod_confprogram-passinggrade');
+    if (!button || !input) {
+        return;
+    }
+
+    button.addEventListener('click', () => {
+        const passing = parseFloat(input.value);
+        if (input.value.trim() === '' || Number.isNaN(passing)) {
+            input.focus();
+            return;
+        }
+        root.querySelectorAll('.mod_confprogram-row-checkbox').forEach((checkbox) => {
+            const average = checkbox.dataset.average === undefined ? NaN : parseFloat(checkbox.dataset.average);
+            checkbox.checked = !Number.isNaN(average) && average >= passing;
+        });
+        const selectAll = root.querySelector('.mod_confprogram-select-all');
+        if (selectAll) {
+            selectAll.checked = false;
+        }
+    });
+
+    // Enter in the grade box selects rather than submitting the bulk form.
+    input.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            button.click();
+        }
     });
 };
 
@@ -167,6 +211,7 @@ export const init = async() => {
     ]);
 
     wireSelectAll(root);
+    wireSelectOver(root);
     wireBulkApply(root, {applybulkdecision, cancel});
     wireRowDecisions(root, {savedecision, confirmresubmitdecision, cancel});
 };

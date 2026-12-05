@@ -353,5 +353,41 @@ function xmldb_confprogram_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026112500, 'confprogram');
     }
 
+    if ($oldversion < 2026120500) {
+        // Reviewer self-select allocation and the optional overall feedback comment
+        // (MoodleMoot Japan 2027). Existing instances keep manual allocation and no
+        // feedback box: the defaults are the current behaviour.
+        $table = new xmldb_table('confprogram');
+        $fields = [
+            new xmldb_field('allocationmethod', XMLDB_TYPE_CHAR, '10', null, XMLDB_NOTNULL, null, 'manual', 'defaultmaxreviews'),
+            new xmldb_field('reviewersneeded', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '2', 'allocationmethod'),
+            new xmldb_field('overallfeedback', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '0', 'reviewersneeded'),
+        ];
+        foreach ($fields as $field) {
+            if (!$dbman->field_exists($table, $field)) {
+                $dbman->add_field($table, $field);
+            }
+        }
+
+        $table = new xmldb_table('confprogram_assignment');
+        $field = new xmldb_field('selfselected', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '0', 'reviewergroupid');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+
+        $table = new xmldb_table('confprogram_review');
+        $fields = [
+            new xmldb_field('feedback', XMLDB_TYPE_TEXT, null, null, null, null, null, 'grade'),
+            new xmldb_field('feedbackformat', XMLDB_TYPE_INTEGER, '4', null, XMLDB_NOTNULL, null, '0', 'feedback'),
+        ];
+        foreach ($fields as $field) {
+            if (!$dbman->field_exists($table, $field)) {
+                $dbman->add_field($table, $field);
+            }
+        }
+
+        upgrade_mod_savepoint(true, 2026120500, 'confprogram');
+    }
+
     return true;
 }

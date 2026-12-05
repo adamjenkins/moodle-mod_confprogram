@@ -38,6 +38,7 @@ require_once($CFG->dirroot . '/mod/confprogram/lib.php');
 require_once($CFG->libdir . '/grouplib.php');
 
 use mod_confprogram\api;
+use mod_confprogram\local\conflict;
 use mod_confprogram\local\decision_report;
 use mod_confprogram\local\field_formatter;
 use mod_confprogram\local\reviewer_workload;
@@ -106,6 +107,16 @@ if (data_submitted()) {
             $reviewerid = optional_param('reviewerselect_' . $assignsubmissionid, 0, PARAM_INT);
             $eligible = get_users_by_capability($context, 'mod/confprogram:review', 'u.id');
             if ($reviewerid && array_key_exists($reviewerid, $eligible)) {
+                // A presenter or co-author can never review their own submission: the API
+                // refuses it whatever this page's reviewer list offered.
+                if (conflict::is_presenter($reviewerid, $assignsubmissionid)) {
+                    redirect(
+                        $pageurl->out(false) . $backurlsuffix,
+                        get_string('error:reviewerispresenter', 'mod_confprogram'),
+                        null,
+                        \core\output\notification::NOTIFY_ERROR
+                    );
+                }
                 api::assign_reviewer((int) $confprogram->id, $assignsubmissionid, $reviewerid);
 
                 $round = rounds::get_current_round((int) $confprogram->id, $assignsubmissionid);
@@ -201,6 +212,13 @@ if (!$submissions) {
 }
 
 $eligiblereviewers = get_users_by_capability($context, 'mod/confprogram:review', 'u.*', 'u.lastname ASC, u.firstname ASC');
+$presentingbyreviewer = [];
+foreach ($eligiblereviewers as $reviewer) {
+    $presentingbyreviewer[(int) $reviewer->id] = conflict::filter_presenter_submissions(
+        (int) $reviewer->id,
+        array_keys($submissions)
+    );
+}
 $coursegroups = groups_get_all_groups($course->id);
 
 echo html_writer::start_tag('form', ['method' => 'post', 'action' => $pageurl->out_omit_querystring()]);
@@ -233,6 +251,9 @@ foreach ($submissions as $submission) {
         if (!empty($assignment->reviewerid)) {
             $reviewer = \core_user::get_user($assignment->reviewerid);
             $label = $reviewer ? fullname($reviewer) : '-';
+            if (!empty($assignment->selfselected)) {
+                $label = get_string('selfselectedlabel', 'mod_confprogram', $label);
+            }
         } else {
             $group = $coursegroups[$assignment->reviewergroupid] ?? null;
             $label = $group ? get_string('reviewergroup', 'mod_confprogram', format_string($group->name)) : '-';
@@ -249,8 +270,12 @@ foreach ($submissions as $submission) {
         ? implode(html_writer::empty_tag('br'), $assignmentlines)
         : get_string('noreviewersassigned', 'mod_confprogram');
 
+    // Presenters and co-authors of this submission are left out of its list.
     $reviewerselect = [0 => get_string('selectreviewer', 'mod_confprogram')];
     foreach ($eligiblereviewers as $reviewer) {
+        if (in_array((int) $submission->id, $presentingbyreviewer[(int) $reviewer->id] ?? [], true)) {
+            continue;
+        }
         $reviewerselect[$reviewer->id] = fullname($reviewer);
     }
     $assigncell = html_writer::select($reviewerselect, 'reviewerselect_' . $submission->id, 0, null, [

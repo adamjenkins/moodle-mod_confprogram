@@ -378,29 +378,30 @@ final class decision_report_test extends advanced_testcase {
     }
 
     /**
-     * An unvetted submission CAN be accepted through the single-row handler (it skips
-     * review, not the decision), which is what lets an invited keynote reach the programme.
+     * An unvetted submission takes no decision (MoodleMoot Japan 2027 spec: unvetted
+     * submissions are accepted automatically and never appear in the decision report): the
+     * single-row handler refuses it and writes nothing, yet it reads as accepted.
      */
-    public function test_apply_single_decision_accepts_unvetted(): void {
+    public function test_apply_single_decision_refuses_unvetted(): void {
         $this->resetAfterTest();
 
         [$confprogramid, $confsubmissionsid] = $this->create_confprogram();
         $unvetted = $this->create_submission($confsubmissionsid);
         $decider = $this->getDataGenerator()->create_user();
+        api::set_unvetted($confprogramid, (int) $unvetted->id, (int) $decider->id);
 
         $saved = decision_report::apply_single_decision(
             $confprogramid,
             $confsubmissionsid,
             (int) $unvetted->id,
-            'accept',
+            'reject',
             [$unvetted->id],
             (int) $decider->id
         );
 
-        $this->assertTrue($saved);
-        $latest = rounds::get_latest_decision($confprogramid, (int) $unvetted->id);
-        $this->assertNotNull($latest);
-        $this->assertSame('accept', $latest->decision);
+        $this->assertFalse($saved);
+        $this->assertNull(rounds::get_latest_decision($confprogramid, (int) $unvetted->id));
+        $this->assertTrue(api::is_accepted($confprogramid, (int) $unvetted->id));
         $this->assertSame('accept', api::get_decision((int) $unvetted->id)->decision);
     }
 
@@ -469,5 +470,96 @@ final class decision_report_test extends advanced_testcase {
             (int) $decider->id
         ));
         $this->assertNull(rounds::get_latest_decision($confprogramid, (int) $own->id));
+    }
+
+    /**
+     * The decision status filter: 'all' and '' show everything, 'none' only undecided rows.
+     */
+    public function test_filter_by_decision_status_all_and_none(): void {
+        $this->resetAfterTest();
+
+        [$confprogramid, $confsubmissionsid] = $this->create_confprogram();
+        $undecided = $this->create_submission($confsubmissionsid);
+        $decided = $this->create_submission($confsubmissionsid);
+        api::record_decision($confprogramid, (int) $decided->id, 'reject', 1, (int) $this->getDataGenerator()->create_user()->id);
+        $decorated = decision_report::decorate_submissions($confprogramid, [
+            $undecided->id => $undecided,
+            $decided->id   => $decided,
+        ]);
+
+        $this->assertCount(2, decision_report::filter_by_decision_status($decorated, 'all'));
+        $this->assertCount(2, decision_report::filter_by_decision_status($decorated, ''));
+        $this->assertSame([(int) $undecided->id], array_map(
+            'intval',
+            array_keys(decision_report::filter_by_decision_status($decorated, 'none'))
+        ));
+    }
+
+    /**
+     * "Over <grade>" uses the average of the reviewers' scores: 50 and 70 average 60, which
+     * a passing grade of 60 selects and 60.01 does not; a single 90 is selected; a row with
+     * no graded review never is.
+     */
+    public function test_select_over_grade_uses_the_average(): void {
+        $review = static fn(?float $grade): \stdClass => (object) ['grade' => $grade];
+        $decorated = [
+            11 => (object) ['reviews' => [$review(50.0), $review(70.0)]],
+            12 => (object) ['reviews' => [$review(90.0), $review(null)]],
+            13 => (object) ['reviews' => [$review(59.0), $review(60.0)]],
+            14 => (object) ['reviews' => []],
+        ];
+
+        $this->assertSame(60.0, decision_report::average_grade($decorated[11]->reviews));
+        $this->assertSame(90.0, decision_report::average_grade($decorated[12]->reviews));
+        $this->assertNull(decision_report::average_grade($decorated[14]->reviews));
+
+        $this->assertSame([11, 12], decision_report::ids_at_or_over($decorated, 60.0));
+        $this->assertSame([12], decision_report::ids_at_or_over($decorated, 60.01));
+        $this->assertSame([11, 12, 13], decision_report::ids_at_or_over($decorated, 0.0));
+    }
+
+    /**
+     * A criterion scored zero by a reviewer is reported against that reviewer's review, by
+     * name; a review with no zero is not flagged.
+     */
+    public function test_zero_score_flag(): void {
+        global $CFG;
+        require_once($CFG->dirroot . '/grade/grading/lib.php');
+        $this->resetAfterTest();
+        // The rubric generator must run as a user.
+        $this->setAdminUser();
+
+        [$confprogramid, $confsubmissionsid] = $this->create_confprogram();
+        $submission = $this->create_submission($confsubmissionsid);
+        $cm = get_coursemodule_from_instance('confprogram', $confprogramid);
+        $context = \context_module::instance($cm->id);
+
+        /** @var \gradingform_rubric_generator $rubricgenerator */
+        $rubricgenerator = $this->getDataGenerator()->get_plugin_generator('gradingform_rubric');
+        $controller = $rubricgenerator->get_test_rubric($context, 'mod_confprogram', 'review');
+
+        $reviews = [];
+        foreach ([[0.0, 2.0], [2.0, 1.0]] as [$spelling, $pictures]) {
+            $reviewer = $this->getDataGenerator()->create_user();
+            $reviewid = api::upsert_review($confprogramid, (int) $submission->id, (int) $reviewer->id, 1, 0, null);
+            $instance = $controller->get_or_create_instance(0, (int) $reviewer->id, $reviewid);
+            $data = $rubricgenerator->get_test_form_data($controller, $reviewid, $spelling, '', $pictures, '');
+            $grade = $instance->submit_and_get_grade($data, $reviewid);
+            api::upsert_review(
+                $confprogramid,
+                (int) $submission->id,
+                (int) $reviewer->id,
+                1,
+                (int) $instance->get_id(),
+                (float) $grade
+            );
+            $reviews[] = $reviewid;
+        }
+
+        $completed = api::get_reviews_for_round($confprogramid, (int) $submission->id, 1);
+        $this->assertCount(2, $completed);
+        $zeros = decision_report::get_zero_scores($context, $completed);
+
+        $this->assertSame([$reviews[0] => ['Spelling is important']], $zeros);
     }
 }

@@ -138,9 +138,11 @@ final class confprogram_test extends advanced_testcase {
         $reviewer = $this->getDataGenerator()->create_user();
         $decider = $this->getDataGenerator()->create_user();
         $now = time();
+        // The submitter is someone else: a presenter can never be assigned to review their own
+        // submission (MoodleMoot Japan 2027 spec).
         $submissionid = (int) $DB->insert_record('confsubmissions_submission', (object) [
             'confsubmissions' => $confsubmissions->id,
-            'userid'          => $reviewer->id,
+            'userid'          => $decider->id,
             'title'           => 'A Test Talk',
             'abstract'        => 'Abstract text',
             'status'          => 'submitted',

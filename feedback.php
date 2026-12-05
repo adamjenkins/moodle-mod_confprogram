@@ -101,7 +101,7 @@ if (!$latestdecision || $latestdecision->decision !== 'resubmit') {
 $feedbackround = (int) $latestdecision->round;
 $reviews = api::get_reviews_for_round((int) $confprogram->id, $submissionid, $feedbackround);
 
-echo review_display::render($context, $reviews);
+echo review_display::render($context, $reviews, (bool) $confprogram->overallfeedback);
 
 // NOTE (known follow-up limitation, out of this plugin's scope): mod_confsubmissions's own
 // edit.php additionally gates editing on its "call is open" window (timeopen/timeclose),

@@ -41,9 +41,11 @@ class review_display {
      * @param \context $context The confprogram course-module context
      * @param \stdClass[] $reviews Completed confprogram_review rows (e.g. from
      *     \mod_confprogram\api::get_reviews_for_round())
+     * @param bool $showfeedback Show each review's overall feedback comment (the instance's
+     *     overallfeedback setting is on)
      * @return string Trusted HTML -- do not pass through s()/format_string() again
      */
-    public static function render(\context $context, array $reviews): string {
+    public static function render(\context $context, array $reviews, bool $showfeedback = false): string {
         global $CFG, $DB;
 
         if (!$reviews) {
@@ -137,6 +139,14 @@ class review_display {
 
             if (!$renderedcriteria) {
                 $out .= \html_writer::tag('p', get_string('nocriteriondetail', 'mod_confprogram'), ['class' => 'text-muted']);
+            }
+
+            if ($showfeedback && trim((string) ($review->feedback ?? '')) !== '') {
+                $out .= \html_writer::tag('h6', get_string('overallfeedback', 'mod_confprogram'));
+                $out .= \html_writer::div(
+                    format_text($review->feedback, (int) $review->feedbackformat, ['context' => $context]),
+                    'mod_confprogram-overallfeedback'
+                );
             }
 
             $out .= \html_writer::end_tag('div');

@@ -30,7 +30,15 @@ require_once($CFG->libdir . '/formslib.php');
  *   when no grading method has been configured yet for this instance's
  *   mod_confprogram/review grading area (organiser has not set one up).
  *
+ * Optional custom data:
+ * - overallfeedback: bool, add the overall feedback comment box below the grading
+ *   form (the instance's overallfeedback setting). Modelled on Assignment's feedback
+ *   comments (mod/assign/feedback/comments): one editor at the bottom of the grading
+ *   form, switched on or off per activity, as the MoodleMoot Japan 2027 spec asks.
+ * - context: \context, the module context, for the editor.
+ *
  * @package    mod_confprogram
+ * @copyright  2012 NetSpot {@link http://www.netspot.com.au}
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
@@ -66,6 +74,32 @@ class review_form extends \moodleform {
             $mform->addElement('static', 'nogradingmethod', '', get_string('error:noreviewform', 'mod_confprogram'));
         }
 
+        if (!empty($this->_customdata['overallfeedback'])) {
+            $mform->addElement(
+                'editor',
+                'feedback_editor',
+                get_string('overallfeedback', 'mod_confprogram'),
+                ['rows' => 10],
+                self::feedback_editor_options($this->_customdata['context'] ?? null)
+            );
+            $mform->setType('feedback_editor', PARAM_RAW);
+            $mform->addHelpButton('feedback_editor', 'overallfeedback', 'mod_confprogram');
+        }
+
         $this->add_action_buttons(true, get_string('submitreview', 'mod_confprogram'));
+    }
+
+    /**
+     * Editor options for the overall feedback comment: text only, no embedded files.
+     *
+     * @param \context|null $context The module context
+     * @return array
+     */
+    public static function feedback_editor_options(?\context $context): array {
+        return [
+            'maxfiles' => 0,
+            'noclean'  => false,
+            'context'  => $context,
+        ];
     }
 }

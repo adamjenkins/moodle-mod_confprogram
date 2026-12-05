@@ -21,7 +21,6 @@ use core_external\external_function_parameters;
 use core_external\external_single_structure;
 use core_external\external_value;
 use mod_confprogram\api;
-use mod_confprogram\local\rounds;
 use mod_confsubmissions\api as submissions_api;
 
 /**
@@ -96,10 +95,8 @@ class toggle_favourite extends external_api {
         $submission = submissions_api::get_submission($params['submissionid']);
         $belongstoinstance = $submission && (int) $submission->confsubmissions === (int) $confsubmissionscm->instance;
 
-        $decision = $belongstoinstance
-            ? rounds::get_latest_decision((int) $confprogram->id, (int) $submission->id)
-            : null;
-        $isaccepted = $decision !== null && $decision->decision === 'accept';
+        // Unvetted submissions count as accepted (api::is_accepted()).
+        $isaccepted = $belongstoinstance && api::is_accepted((int) $confprogram->id, (int) $submission->id);
 
         if (!$belongstoinstance || !$isaccepted) {
             throw new \invalid_parameter_exception(get_string('error:submissionnotavailable', 'mod_confprogram'));

@@ -126,6 +126,29 @@ class mod_confprogram_mod_form extends moodleform_mod {
         $mform->setDefault('defaultmaxreviews', 0);
         $mform->addRule('defaultmaxreviews', get_string('error:invalidnumber', 'mod_confprogram'), 'numeric', null, 'client');
 
+        // Review allocation (MoodleMoot Japan 2027): manual is the behaviour before this
+        // setting existed; self-select lets reviewers also pick submissions themselves.
+        $mform->addElement('select', 'allocationmethod', get_string('allocationmethod', 'mod_confprogram'), [
+            \mod_confprogram\local\self_select::METHOD_MANUAL     => get_string('allocationmethod_manual', 'mod_confprogram'),
+            \mod_confprogram\local\self_select::METHOD_SELFSELECT => get_string('allocationmethod_selfselect', 'mod_confprogram'),
+        ]);
+        $mform->addHelpButton('allocationmethod', 'allocationmethod', 'mod_confprogram');
+        $mform->setDefault('allocationmethod', \mod_confprogram\local\self_select::METHOD_MANUAL);
+
+        $mform->addElement('text', 'reviewersneeded', get_string('reviewersneeded', 'mod_confprogram'), ['size' => 5]);
+        $mform->setType('reviewersneeded', PARAM_INT);
+        $mform->addHelpButton('reviewersneeded', 'reviewersneeded', 'mod_confprogram');
+        $mform->setDefault('reviewersneeded', 2);
+        $mform->hideIf('reviewersneeded', 'allocationmethod', 'neq', \mod_confprogram\local\self_select::METHOD_SELFSELECT);
+
+        // Optional overall feedback comment below the grading form, as Assignment's
+        // feedback comments. The rubric's own "Show remarks to those being graded" option
+        // is set on the rubric itself and is unaffected.
+        $mform->addElement('advcheckbox', 'overallfeedback', get_string('overallfeedbacksetting', 'mod_confprogram'));
+        $mform->setType('overallfeedback', PARAM_BOOL);
+        $mform->addHelpButton('overallfeedback', 'overallfeedbacksetting', 'mod_confprogram');
+        $mform->setDefault('overallfeedback', 0);
+
         // Standard module elements (visibility, groups, etc.).
         $this->standard_coursemodule_elements();
 
@@ -153,6 +176,17 @@ class mod_confprogram_mod_form extends moodleform_mod {
 
         if (isset($data['defaultmaxreviews']) && (int) $data['defaultmaxreviews'] < 0) {
             $errors['defaultmaxreviews'] = get_string('error:invalidnumber', 'mod_confprogram');
+        }
+
+        $methods = [\mod_confprogram\local\self_select::METHOD_MANUAL, \mod_confprogram\local\self_select::METHOD_SELFSELECT];
+        if (isset($data['allocationmethod']) && !in_array($data['allocationmethod'], $methods, true)) {
+            $errors['allocationmethod'] = get_string('required');
+        }
+        if (
+            ($data['allocationmethod'] ?? '') === \mod_confprogram\local\self_select::METHOD_SELFSELECT
+            && (int) ($data['reviewersneeded'] ?? 0) < 1
+        ) {
+            $errors['reviewersneeded'] = get_string('error:reviewersneeded', 'mod_confprogram');
         }
 
         return $errors;

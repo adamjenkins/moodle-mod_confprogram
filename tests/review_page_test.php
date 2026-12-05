@@ -224,4 +224,87 @@ final class review_page_test extends advanced_testcase {
         // A text field still shows as entered.
         $this->assertStringContainsString($scenario['fieldvalue'], $html);
     }
+
+    /**
+     * The review page itself refuses a co-author (MoodleMoot Japan 2027 spec), even one an
+     * assignment row already names: here a manual co-presenter matched by email, assigned
+     * before they were added as a speaker.
+     */
+    public function test_review_page_refuses_a_coauthor(): void {
+        global $DB;
+        $this->resetAfterTest();
+
+        $scenario = $this->setup_scenario(0);
+        $coauthor = $this->getDataGenerator()->create_user(['email' => 'second.author@example.com']);
+        $this->getDataGenerator()->enrol_user($coauthor->id, $scenario['course']->id, 'teacher');
+        \mod_confprogram\api::assign_reviewer((int) $scenario['cm']->instance, $scenario['submissionid'], (int) $coauthor->id);
+        \mod_confsubmissions\api::sync_speakers($scenario['submissionid'], [
+            ['userid' => $scenario['speaker']->id],
+            ['name' => 'Second Author', 'email' => 'Second.Author@example.com'],
+        ]);
+        $this->assertTrue($DB->record_exists('confprogram_assignment', ['reviewerid' => $coauthor->id]));
+        $this->setUser($coauthor);
+
+        $this->expectException(\moodle_exception::class);
+        $this->expectExceptionMessage(get_string('error:reviewerispresenter', 'mod_confprogram'));
+        // The helper's own output buffer is left open when the page throws: close only that.
+        $level = ob_get_level();
+        try {
+            $this->render_review_page($scenario['cm'], $scenario['submissionid']);
+        } finally {
+            while (ob_get_level() > $level) {
+                ob_end_clean();
+            }
+        }
+    }
+
+    /**
+     * With the overall feedback setting on, the review form has the feedback box; with it
+     * off (the default), it does not.
+     */
+    public function test_overall_feedback_box_follows_the_setting(): void {
+        global $DB;
+        $this->resetAfterTest();
+
+        $scenario = $this->setup_scenario(0);
+        $this->setUser($scenario['reviewer']);
+        $html = $this->render_review_page($scenario['cm'], $scenario['submissionid']);
+        $this->assertStringNotContainsString('feedback_editor', $html);
+
+        $DB->set_field('confprogram', 'overallfeedback', 1, ['id' => $scenario['cm']->instance]);
+        $html = $this->render_review_page($scenario['cm'], $scenario['submissionid']);
+        $this->assertStringContainsString('feedback_editor', $html);
+        $this->assertStringContainsString(get_string('overallfeedback', 'mod_confprogram'), $html);
+        $this->assertStringNotContainsString('[[', $html);
+    }
+
+    /**
+     * A presenter sees a review's overall feedback comment where they see their reviews,
+     * when the setting is on, and not when it is off.
+     */
+    public function test_review_display_shows_overall_feedback(): void {
+        global $DB, $PAGE;
+        $this->resetAfterTest();
+
+        $scenario = $this->setup_scenario(0);
+        $context = \context_module::instance($scenario['cm']->id);
+        $reviewid = \mod_confprogram\api::upsert_review(
+            (int) $scenario['cm']->instance,
+            $scenario['submissionid'],
+            (int) $scenario['reviewer']->id,
+            1,
+            0,
+            80.0
+        );
+        \mod_confprogram\api::set_review_feedback($reviewid, '<p>Clear aims; widen the sample.</p>', (int) FORMAT_HTML);
+        $PAGE->set_context($context);
+        $review = $DB->get_record('confprogram_review', ['id' => $reviewid]);
+
+        $html = \mod_confprogram\local\review_display::render($context, [$review], true);
+        $this->assertStringContainsString('Clear aims; widen the sample.', $html);
+        $this->assertStringContainsString(get_string('overallfeedback', 'mod_confprogram'), $html);
+
+        $html = \mod_confprogram\local\review_display::render($context, [$review], false);
+        $this->assertStringNotContainsString('Clear aims', $html);
+    }
 }

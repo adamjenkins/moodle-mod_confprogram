@@ -18,11 +18,14 @@ The activity runs in two phases, switched from edit mode.
 **Review phase**
 
 - **Assign reviewers** to each submission individually, or a whole reviewer group at once in group-review mode.
+- **Reviewer self-select** (the *Review allocation method* setting): reviewers pick the submissions they want from the ones that still need reviewers; a submission closes once it has the number needed (*Reviewers needed per submission*, default 2), enforced on the server.
+- **No reviewing your own work**: anyone listed as a presenter on a submission (submitter, linked co-presenters, and manual co-presenters whose email matches their account) can never review it, on every allocation path and on the review page itself.
 - **Review with a rubric** built on Moodle's advanced grading API, optionally **blind** (reviewer and author identities hidden from each other, including any organiser-defined submission field that might identify the author). By default only the *Manager* role bypasses blind review; grant `mod/confprogram:viewidentity` explicitly to any other role that should see identities while reviewing.
 - The review page shows each submission's **presentation type** (also in blind review) and the **abstract's length**: words for English, full-width characters for Japanese, against the call's limits when set.
+- An optional **overall feedback comment** box below the rubric, switched on per activity as in Assignment; presenters see it with their reviews.
 - **Multilang rubrics** — rubric text written for the multilang filter shows in the reader's language on the review form, in feedback and on the rubric editor and preview pages, with a *multilang* button showing the source.
-- **Mark keynotes/panels *unvetted*** to exclude them from review; accept them directly in the Decision report's *Unvetted submissions* section.
-- **Record decisions** — Accept / Reject / Resubmit / Waitlist — on the filterable **Decision report**, one at a time or in bulk. *Resubmit* reopens the submission for a fresh round with reviewer feedback visible; a **Start a new round** link jumps straight to bulk re-assignment.
+- **Mark keynotes/panels *unvetted*** to exclude them from review: they are accepted automatically and never appear in the Decision report.
+- **Record decisions** — Accept / Reject / Resubmit / Waitlist — on the filterable **Decision report**, one at a time or in bulk. It opens on *Not yet decided*, shows each submission's **average reviewer score**, selects all at or over a **passing grade** for a bulk decision (confirmed with the count first), **flags any criterion scored zero**, and opens each completed rubric read-only. *Resubmit* reopens the submission for a fresh round with reviewer feedback visible; a **Start a new round** link jumps straight to bulk re-assignment.
 - The Decision report links into `mod_confsubmissions`' editor so a viewer with *Edit any submission* can fix a submission's details without leaving the workflow.
 
 **Display phase**

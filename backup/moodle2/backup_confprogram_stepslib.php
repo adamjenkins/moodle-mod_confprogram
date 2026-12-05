@@ -50,7 +50,8 @@ class backup_confprogram_activity_structure_step extends backup_activity_structu
 
         $confprogram = new backup_nested_element('confprogram', ['id'], [
             'name', 'intro', 'introformat', 'confsubmissionscmid', 'phase',
-            'blindreview', 'hidedecisionauthors', 'groupreviewmode', 'defaultmaxreviews', 'notificationsenabled',
+            'blindreview', 'hidedecisionauthors', 'groupreviewmode', 'defaultmaxreviews',
+            'allocationmethod', 'reviewersneeded', 'overallfeedback', 'notificationsenabled',
             'timecreated', 'timemodified',
         ]);
 
@@ -66,7 +67,7 @@ class backup_confprogram_activity_structure_step extends backup_activity_structu
 
         $assignments = new backup_nested_element('assignments');
         $assignment = new backup_nested_element('assignment', ['id'], [
-            'submissionid', 'reviewerid', 'reviewergroupid', 'timecreated',
+            'submissionid', 'reviewerid', 'reviewergroupid', 'selfselected', 'timecreated',
         ]);
 
         $reviewermaxes = new backup_nested_element('reviewermaxes');
@@ -77,7 +78,7 @@ class backup_confprogram_activity_structure_step extends backup_activity_structu
         $reviews = new backup_nested_element('reviews');
         $review = new backup_nested_element('review', ['id'], [
             'submissionid', 'reviewerid', 'round', 'gradinginstanceid', 'grade',
-            'timecreated', 'timemodified',
+            'feedback', 'feedbackformat', 'timecreated', 'timemodified',
         ]);
 
         $decisions = new backup_nested_element('decisions');

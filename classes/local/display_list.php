@@ -47,7 +47,7 @@ class display_list {
 
     /**
      * Filters a list of submissions down to those whose most recent decision (within a
-     * single confprogram instance) is 'accept'. Submissions from any other instance
+     * single confprogram instance) is 'accept', plus those flagged unvetted there. Submissions from any other instance
      * that ended up in the input list are, by definition, never accept-decided within
      * THIS confprogram instance (rounds::get_latest_decision() is scoped by
      * confprogramid), so this doubles as instance scoping as long as the caller
@@ -73,9 +73,20 @@ class display_list {
             array_map(static fn($submission): int => (int) $submission->id, $submissions)
         );
 
+        // Unvetted submissions are accepted automatically, with no decision row (MoodleMoot
+        // Japan 2027 spec, owner 2026-12-05). mod_confscheduler's scheduling pool and
+        // mod_confcheckin's presenter-ticket eligibility read this list too.
+        global $DB;
+        $unvetted = array_map('intval', $DB->get_fieldset_select(
+            'confprogram_unvetted',
+            'submissionid',
+            'confprogram = ?',
+            [$confprogramid]
+        ));
+
         foreach ($submissions as $submission) {
             $decision = $latest[(int) $submission->id] ?? null;
-            if ($decision !== null && $decision->decision === 'accept') {
+            if (in_array((int) $submission->id, $unvetted, true) || ($decision !== null && $decision->decision === 'accept')) {
                 $accepted[] = $submission;
             }
         }

@@ -9,6 +9,40 @@
   see the speakers).
 - "Hide authors in the decision report", a blind review setting, off by default: hides the speakers
   there from users without `mod/confprogram:viewidentity`.
+- MoodleMoot Japan 2027 review changes:
+  - "Review allocation method" setting: Manual (as before, the default) or Reviewer self-select.
+    With self-select, the review queue lists the submissions that still need reviewers, and a
+    reviewer takes one with "Review this". A submission closes once it has "Reviewers needed per
+    submission" reviewers (new setting, default 2); the cap is checked on the server under a lock
+    per submission and again after the insert, so two reviewers taking the last place at once
+    cannot both keep it. Organisers can still assign anyone on the Assign reviewers page, where a
+    self-selected reviewer is marked "(self-selected)".
+  - A presenter can never review their own submission: the submitter, a speaker linked to their
+    account, or a manual speaker whose email matches theirs (name-only manual speakers cannot be
+    matched). Refused on self-select, on manual assignment (`api::assign_reviewer()` throws
+    `error:reviewerispresenter`), left out of the queue when a reviewer group covers it, and
+    refused on the review page itself.
+  - Decision report: opens filtered to "Not yet decided" ("All" is still in the filter); an
+    "Average" column (the mean of the reviewers' scores); a "Passing grade" box with "Select all
+    over", which ticks every row whose average is at or above it; any criterion a reviewer scored
+    zero is flagged on that reviewer's line ("Zero: <criterion>") and the row is highlighted; each
+    reviewer's line links to the completed rubric, read-only, with every criterion's score
+    (`reviewview.php`). The existing bulk confirmation already names the decision and the count.
+  - An optional overall feedback comment box at the bottom of the review form ("Overall feedback
+    comment" setting, off by default), as Assignment's feedback comments; presenters see it with
+    their reviews. The rubric's own "Show remarks to those being graded" option is unchanged.
+  - New columns: `confprogram.allocationmethod`, `reviewersneeded`, `overallfeedback`;
+    `confprogram_assignment.selfselected`; `confprogram_review.feedback`, `feedbackformat`. Covered
+    by backup/restore and the privacy provider.
+
+### Changed
+
+- Unvetted submissions are accepted automatically and no longer appear in the decision report (the
+  "Unvetted submissions" section added in 0.1.4 is gone, and the single-row handler refuses them).
+  They count as accepted in the Display list, in Conference Scheduler's pool and chain-of-custody
+  check (`api::get_decision()` returns an "accept" for them), in Conference Check-in's
+  presenter-ticket eligibility, and in the status sync to Conference Submissions, without any
+  decision row; so no decision notification is sent for them.
 
 ## [0.1.5] - 2026-11-23
 

@@ -77,7 +77,7 @@ final class provider_test extends provider_testcase {
         $decider = $this->getDataGenerator()->create_user();
         $fan = $this->getDataGenerator()->create_user();
 
-        api::assign_reviewer((int) $confprogram->id, $submissionid, (int) $reviewer->id);
+        api::assign_reviewer((int) $confprogram->id, $submissionid, (int) $reviewer->id, true);
         $DB->insert_record('confprogram_review', (object) [
             'confprogram'       => $confprogram->id,
             'submissionid'      => $submissionid,
@@ -85,6 +85,8 @@ final class provider_test extends provider_testcase {
             'round'             => 1,
             'gradinginstanceid' => 0,
             'grade'             => 7.5,
+            'feedback'          => '<p>Strong methods, thin evidence.</p>',
+            'feedbackformat'    => FORMAT_HTML,
             'timecreated'       => time(),
             'timemodified'      => time(),
         ]);
@@ -144,6 +146,32 @@ final class provider_test extends provider_testcase {
         $this->export_context_data_for_user((int) $fixture['reviewer']->id, $fixture['context'], 'mod_confprogram');
         $writer = writer::with_context($fixture['context']);
         $this->assertTrue($writer->has_any_data());
+
+        // The MoodleMoot 2027 data: the overall feedback comment and the self-selection.
+        $reviews = $writer->get_data(['reviews_completed'])->reviews;
+        $this->assertStringContainsString('Strong methods, thin evidence.', $reviews[0]->feedback);
+        $assignments = $writer->get_data(['reviewer_assignments'])->assignments;
+        $this->assertSame(get_string('yes'), $assignments[0]->selfselected);
+    }
+
+    /**
+     * Every field the provider declares for the new data exists in the table it names.
+     */
+    public function test_metadata_covers_new_fields(): void {
+        global $DB;
+        $this->resetAfterTest();
+
+        $collection = provider::get_metadata(new \core_privacy\local\metadata\collection('mod_confprogram'));
+        $declared = [];
+        foreach ($collection->get_collection() as $item) {
+            if ($item instanceof \core_privacy\local\metadata\types\database_table) {
+                $declared[$item->get_name()] = array_keys($item->get_privacy_fields());
+            }
+        }
+        $this->assertContains('selfselected', $declared['confprogram_assignment']);
+        $this->assertContains('feedback', $declared['confprogram_review']);
+        $this->assertArrayHasKey('feedback', $DB->get_columns('confprogram_review'));
+        $this->assertArrayHasKey('selfselected', $DB->get_columns('confprogram_assignment'));
     }
 
     /**
@@ -175,6 +203,8 @@ final class provider_test extends provider_testcase {
         $this->assertFalse($DB->record_exists('confprogram_review', ['reviewerid' => $fixture['reviewer']->id]));
         $this->assertFalse($DB->record_exists('confprogram_assignment', ['reviewerid' => $fixture['reviewer']->id]));
         $this->assertFalse($DB->record_exists('confprogram_reviewermax', ['userid' => $fixture['reviewer']->id]));
+        // The overall feedback comment lives in the review row and goes with it.
+        $this->assertFalse($DB->record_exists_select('confprogram_review', 'feedback IS NOT NULL'));
     }
 
     /**

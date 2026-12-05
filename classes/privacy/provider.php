@@ -67,8 +67,9 @@ class provider implements
     public static function get_metadata(collection $collection): collection {
 
         $collection->add_database_table('confprogram_assignment', [
-            'reviewerid'  => 'privacy:metadata:confprogram_assignment:reviewerid',
-            'timecreated' => 'privacy:metadata:confprogram_assignment:timecreated',
+            'reviewerid'   => 'privacy:metadata:confprogram_assignment:reviewerid',
+            'selfselected' => 'privacy:metadata:confprogram_assignment:selfselected',
+            'timecreated'  => 'privacy:metadata:confprogram_assignment:timecreated',
         ], 'privacy:metadata:confprogram_assignment');
 
         $collection->add_database_table('confprogram_reviewermax', [
@@ -79,6 +80,7 @@ class provider implements
         $collection->add_database_table('confprogram_review', [
             'reviewerid'   => 'privacy:metadata:confprogram_review:reviewerid',
             'grade'        => 'privacy:metadata:confprogram_review:grade',
+            'feedback'     => 'privacy:metadata:confprogram_review:feedback',
             'round'        => 'privacy:metadata:confprogram_review:round',
             'timecreated'  => 'privacy:metadata:confprogram_review:timecreated',
             'timemodified' => 'privacy:metadata:confprogram_review:timemodified',
@@ -251,6 +253,7 @@ class provider implements
             if ($assignments) {
                 $data = array_map(fn($a) => (object) [
                     'submissionid' => $a->submissionid,
+                    'selfselected' => \core_privacy\local\request\transform::yesno((bool) $a->selfselected),
                     'timecreated'  => \core_privacy\local\request\transform::datetime($a->timecreated),
                 ], array_values($assignments));
                 writer::with_context($context)->export_data(['reviewer_assignments'], (object) ['assignments' => $data]);
@@ -275,6 +278,8 @@ class provider implements
                     'submissionid' => $r->submissionid,
                     'round'        => $r->round,
                     'grade'        => $r->grade,
+                    'feedback'     => $r->feedback === null ? null
+                        : format_text($r->feedback, (int) $r->feedbackformat, ['context' => $context]),
                     'timecreated'  => \core_privacy\local\request\transform::datetime($r->timecreated),
                     'timemodified' => \core_privacy\local\request\transform::datetime($r->timemodified),
                 ], array_values($reviews));
