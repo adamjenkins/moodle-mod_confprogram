@@ -562,4 +562,66 @@ final class decision_report_test extends advanced_testcase {
 
         $this->assertSame([$reviews[0] => ['Spelling is important']], $zeros);
     }
+
+    /**
+     * The bulk confirmation (follow-up 1) lists exactly what apply_bulk_decision() would
+     * change: each title once, with its current status and the new decision; unvetted and
+     * other-instance ids are left out; one submission reads in the singular; nothing is
+     * recorded by showing it; and Continue carries bulkconfirmed=1 and the ids.
+     */
+    public function test_bulk_confirmation_lists_every_submission(): void {
+        global $DB, $PAGE;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        [$confprogramid, $confsubmissionsid] = $this->create_confprogram();
+        $first = $this->create_submission($confsubmissionsid);
+        $second = $this->create_submission($confsubmissionsid);
+        $unvetted = $this->create_submission($confsubmissionsid);
+        [, $othersubmissionsid] = $this->create_confprogram();
+        $foreign = $this->create_submission($othersubmissionsid);
+        $DB->set_field('confsubmissions_submission', 'title', 'First <b>talk</b>', ['id' => $first->id]);
+        $DB->set_field('confsubmissions_submission', 'title', 'Second talk', ['id' => $second->id]);
+        api::record_decision($confprogramid, (int) $second->id, 'waitlist', 1, 2);
+        api::set_unvetted($confprogramid, (int) $unvetted->id, 2);
+        $decisionsbefore = $DB->count_records('confprogram_decision');
+
+        $targets = decision_report::get_bulk_targets(
+            $confprogramid,
+            $confsubmissionsid,
+            [$first->id, $second->id, $first->id, $unvetted->id, $foreign->id],
+            [(int) $unvetted->id]
+        );
+        $this->assertSame(
+            [(int) $first->id, (int) $second->id],
+            array_map(static fn($t): int => (int) $t->submission->id, $targets)
+        );
+        $this->assertNull($targets[0]->latestdecision);
+        $this->assertSame('waitlist', $targets[1]->latestdecision->decision);
+
+        $cm = get_coursemodule_from_instance('confprogram', $confprogramid);
+        $PAGE->set_url(new \moodle_url('/mod/confprogram/decisions.php', ['id' => $cm->id]));
+        $action = new \moodle_url('/mod/confprogram/decisions.php');
+        $html = decision_report::render_bulk_confirmation($targets, 'accept', $action, ['id' => $cm->id], $action);
+
+        $this->assertStringContainsString('Apply Accept to these 2 submissions?', $html);
+        // Titles go through format_string(): never raw markup.
+        $this->assertStringContainsString('First', $html);
+        $this->assertStringNotContainsString('<b>talk</b>', $html);
+        $this->assertStringContainsString('Second talk', $html);
+        $this->assertStringContainsString(get_string('nodecisionyet', 'mod_confprogram'), $html);
+        $this->assertStringContainsString('Last decision: Waitlist (round 1)', $html);
+        $this->assertStringContainsString('Do you wish to continue?', $html);
+        $this->assertStringContainsString('mod_confprogram-bulk-list', $html);
+        $this->assertMatchesRegularExpression('/name="bulkconfirmed" value="1"/', $html);
+        $this->assertSame(2, substr_count($html, 'name="submissionids[]"'));
+        $this->assertStringNotContainsString('value="' . $unvetted->id . '"', $html);
+        $this->assertSame($decisionsbefore, $DB->count_records('confprogram_decision'));
+
+        $one = decision_report::render_bulk_confirmation([$targets[0]], 'accept', $action, [], $action);
+        $this->assertStringContainsString('Apply Accept to this submission?', $one);
+        $resubmit = decision_report::render_bulk_confirmation([$targets[0]], 'resubmit', $action, [], $action);
+        $this->assertStringContainsString('emailed immediately', $resubmit);
+        $this->assertStringNotContainsString('submissions?', $one . $resubmit);
+    }
 }

@@ -264,3 +264,16 @@
 .mod_confprogram-zero-row > td {
     background-color: var(--bs-warning-bg-subtle, #fff3cd);
 }
+
+/* Bulk decision confirmation (dialog and no-JavaScript page): a long selection scrolls in
+   its own box so the buttons stay in view. */
+.mod_confprogram-bulk-list {
+    max-height: 50vh;
+    overflow-y: auto;
+}
+
+/* Decision report: a zero-score badge naming long criteria wraps inside its cell. */
+.mod_confprogram-zero-flag {
+    white-space: normal;
+    text-align: start;
+}

@@ -18,7 +18,7 @@ The activity runs in two phases, switched from edit mode.
 **Review phase**
 
 - **Assign reviewers** to each submission individually, or a whole reviewer group at once in group-review mode.
-- **Reviewer self-select** (the *Review allocation method* setting): reviewers pick the submissions they want from the ones that still need reviewers; a submission closes once it has the number needed (*Reviewers needed per submission*, default 2), enforced on the server.
+- **Reviewer self-select** (the *Review allocation method* setting): reviewers pick the submissions they want from the ones that still need reviewers; a submission closes once it has the number needed (*Reviewers needed per submission*, default 2), enforced on the server. A reviewer can give back a submission they chose until they have reviewed it, and the *Default max reviews per reviewer* setting caps how many they hold.
 - **No reviewing your own work**: anyone listed as a presenter on a submission (submitter, linked co-presenters, and manual co-presenters whose email matches their account) can never review it, on every allocation path and on the review page itself.
 - **Review with a rubric** built on Moodle's advanced grading API, optionally **blind** (reviewer and author identities hidden from each other, including any organiser-defined submission field that might identify the author). By default only the *Manager* role bypasses blind review; grant `mod/confprogram:viewidentity` explicitly to any other role that should see identities while reviewing.
 - The review page shows each submission's **presentation type** (also in blind review) and the **abstract's length**: words for English, full-width characters for Japanese, against the call's limits when set.

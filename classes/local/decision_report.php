@@ -217,28 +217,134 @@ final class decision_report {
             return 0;
         }
 
-        // Normalize unvettedids to ints for consistent comparison.
-        $unvettedids = array_map('intval', $unvettedids);
-
         $count = 0;
-        foreach ($submissionids as $submissionid) {
-            $submissionid = (int) $submissionid;
-
-            if (in_array($submissionid, $unvettedids, true)) {
-                continue;
-            }
-
-            $submission = submissions_api::get_submission($submissionid);
-            if (!$submission || (int) $submission->confsubmissions !== $confsubmissionsinstanceid) {
-                continue;
-            }
-
+        foreach (self::get_bulk_targets($confprogramid, $confsubmissionsinstanceid, $submissionids, $unvettedids) as $target) {
+            $submissionid = (int) $target->submission->id;
             $round = rounds::get_current_round($confprogramid, $submissionid);
             api::record_decision($confprogramid, $submissionid, $decision, $round, $userid);
             $count++;
         }
 
         return $count;
+    }
+
+    /**
+     * The no-JavaScript bulk confirmation: every submission the decision will change, with
+     * its current status and the new decision, in a box that scrolls when the list is long,
+     * then "Do you wish to continue?" with Continue (posts the batch again with
+     * bulkconfirmed=1) and Cancel (back to the report). The dialog in decisions.js shows the
+     * same list.
+     *
+     * @param \stdClass[] $targets get_bulk_targets() rows, at least one
+     * @param string $decision One of accept/reject/resubmit/waitlist
+     * @param \moodle_url $action Where Continue posts (decisions.php)
+     * @param array $hidden Extra fields to carry (id and the report filters)
+     * @param \moodle_url $cancelurl Where Cancel goes
+     * @return string HTML
+     */
+    public static function render_bulk_confirmation(
+        array $targets,
+        string $decision,
+        \moodle_url $action,
+        array $hidden,
+        \moodle_url $cancelurl
+    ): string {
+        global $OUTPUT;
+
+        $count = count($targets);
+        $decisionlabel = get_string('decision_' . $decision, 'mod_confprogram');
+        $stringkey = ($decision === 'resubmit' ? 'confirmbulkdecisionresubmit' : 'confirmbulkdecision')
+            . ($count === 1 ? 'one' : '');
+        $intro = get_string(
+            $stringkey,
+            'mod_confprogram',
+            $decision === 'resubmit' ? $count : (object) ['decision' => $decisionlabel, 'count' => $count]
+        );
+        // The stronger Resubmit warning stays: its emails go at once.
+        $html = $OUTPUT->notification($intro, $decision === 'resubmit' ? 'warning' : 'info', false);
+
+        $table = new \html_table();
+        $table->head = [
+            get_string('title', 'mod_confsubmissions'),
+            get_string('bulkcurrentstatus', 'mod_confprogram'),
+            get_string('bulknewdecision', 'mod_confprogram'),
+        ];
+        $table->attributes['class'] = 'generaltable mb-0';
+        foreach ($targets as $target) {
+            $table->data[] = [
+                format_string($target->submission->title),
+                $target->latestdecision
+                    ? get_string('lastdecision', 'mod_confprogram', [
+                        'decision' => get_string('decision_' . $target->latestdecision->decision, 'mod_confprogram'),
+                        'round'    => $target->latestdecision->round,
+                    ])
+                    : get_string('nodecisionyet', 'mod_confprogram'),
+                $decisionlabel,
+            ];
+        }
+        $html .= \html_writer::div(\html_writer::table($table), 'mod_confprogram-bulk-list mb-3', ['tabindex' => 0]);
+        $html .= \html_writer::tag('p', get_string('bulkcontinue', 'mod_confprogram'), ['class' => 'fw-bold']);
+
+        $html .= \html_writer::start_tag('form', ['method' => 'post', 'action' => $action->out_omit_querystring()]);
+        $fields = $hidden + [
+            'sesskey'           => sesskey(),
+            'applybulkdecision' => 1,
+            'bulkconfirmed'     => 1,
+            'bulkdecision'      => $decision,
+        ];
+        foreach ($fields as $name => $value) {
+            $html .= \html_writer::empty_tag('input', ['type' => 'hidden', 'name' => $name, 'value' => $value]);
+        }
+        foreach ($targets as $target) {
+            $html .= \html_writer::empty_tag('input', [
+                'type'  => 'hidden',
+                'name'  => 'submissionids[]',
+                'value' => $target->submission->id,
+            ]);
+        }
+        $html .= \html_writer::tag('button', get_string('continue'), ['type' => 'submit', 'class' => 'btn btn-primary me-2']);
+        $html .= \html_writer::link($cancelurl, get_string('cancel'), ['class' => 'btn btn-secondary']);
+        $html .= \html_writer::end_tag('form');
+
+        return $html;
+    }
+
+    /**
+     * The submissions a bulk decision would change, each with its latest decision, by the
+     * same rules apply_bulk_decision() applies: in this instance, not unvetted, each id
+     * once. The bulk confirmation (decisions.php without JavaScript) lists exactly these.
+     *
+     * @param int $confprogramid The confprogram instance id
+     * @param int $confsubmissionsinstanceid The confsubmissions instance this confprogram vets
+     * @param array $submissionids The submitted batch of ids (untrusted)
+     * @param array $unvettedids submissionids flagged unvetted in this instance
+     * @return \stdClass[] Rows with ->submission and ->latestdecision (null if undecided)
+     */
+    public static function get_bulk_targets(
+        int $confprogramid,
+        int $confsubmissionsinstanceid,
+        array $submissionids,
+        array $unvettedids
+    ): array {
+        $unvettedids = array_map('intval', $unvettedids);
+
+        $targets = [];
+        foreach ($submissionids as $submissionid) {
+            $submissionid = (int) $submissionid;
+            if (isset($targets[$submissionid]) || in_array($submissionid, $unvettedids, true)) {
+                continue;
+            }
+            $submission = submissions_api::get_submission($submissionid);
+            if (!$submission || (int) $submission->confsubmissions !== $confsubmissionsinstanceid) {
+                continue;
+            }
+            $targets[$submissionid] = (object) [
+                'submission'     => $submission,
+                'latestdecision' => rounds::get_latest_decision($confprogramid, $submissionid),
+            ];
+        }
+
+        return array_values($targets);
     }
 
     /**

@@ -102,6 +102,37 @@ if (data_submitted()) {
         $bulkdecision = optional_param('bulkdecision', '', PARAM_ALPHA);
         $submissionids = optional_param_array('submissionids', [], PARAM_INT);
 
+        // Nothing is applied until confirmed. decisions.js confirms in a dialog and sends
+        // bulkconfirmed=1; without JavaScript the server shows the same list on a confirm
+        // page first, whose Continue button sends it.
+        if (!optional_param('bulkconfirmed', 0, PARAM_INT)) {
+            $targets = in_array($bulkdecision, $validdecisions, true)
+                ? decision_report::get_bulk_targets(
+                    (int) $confprogram->id,
+                    (int) $confsubmissionscm->instance,
+                    $submissionids,
+                    $unvettedids
+                )
+                : [];
+            if (!$targets) {
+                redirect(
+                    $decisionsreturnurl,
+                    get_string('bulknothingselected', 'mod_confprogram'),
+                    null,
+                    \core\output\notification::NOTIFY_WARNING
+                );
+            }
+            echo $OUTPUT->header();
+            echo $OUTPUT->heading(get_string('applybulkdecision', 'mod_confprogram'), $PAGE->activityheader->get_heading_level());
+            $hidden = ['id' => $cm->id, 'decisionstatus' => $filterstatus];
+            if ($filtertrack !== '') {
+                $hidden['trackid'] = $filtertrack;
+            }
+            echo decision_report::render_bulk_confirmation($targets, $bulkdecision, $pageurl, $hidden, $decisionsreturnurl);
+            echo $OUTPUT->footer();
+            exit;
+        }
+
         $count = decision_report::apply_bulk_decision(
             (int) $confprogram->id,
             (int) $confsubmissionscm->instance,
@@ -115,7 +146,7 @@ if (data_submitted()) {
         // through the redirect, matching assign.php's behaviour.
         redirect(
             $decisionsreturnurl,
-            get_string('bulkdecisionsaved', 'mod_confprogram', $count),
+            get_string($count === 1 ? 'bulkdecisionsavedone' : 'bulkdecisionsaved', 'mod_confprogram', $count),
             null,
             \core\output\notification::NOTIFY_SUCCESS
         );
@@ -351,6 +382,14 @@ if ($decorated) {
         ['' => get_string('makedecision', 'mod_confprogram')],
         ['class' => 'mr-2']
     );
+    // Set to 1 by decisions.js once its dialog is confirmed; left at 0 (no JavaScript),
+    // the server shows its own confirm page first.
+    echo html_writer::empty_tag('input', [
+        'type'  => 'hidden',
+        'name'  => 'bulkconfirmed',
+        'value' => 0,
+        'class' => 'mod_confprogram-bulk-confirmed',
+    ]);
     echo html_writer::tag('button', get_string('applybulkdecision', 'mod_confprogram'), [
         'type'  => 'submit',
         'name'  => 'applybulkdecision',
@@ -416,6 +455,10 @@ if ($decorated) {
         $checkboxattributes = [
             'class'      => 'mod_confprogram-row-checkbox',
             'aria-label' => get_string('selectsubmission', 'mod_confprogram', format_string($submission->title)),
+            // Plain text for the bulk confirmation dialog, which lists each title and its
+            // current status (decisions.js inserts them as text, never as HTML).
+            'data-title'  => format_string($submission->title, true, ['escape' => false]),
+            'data-status' => $decisioncellfor($decoratedrow->latestdecision),
         ];
         if ($average !== null) {
             $checkboxattributes['data-average'] = $average;

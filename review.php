@@ -90,6 +90,21 @@ if (!$submissionid && data_submitted() && ($chosenid = optional_param('selectsub
     );
 }
 
+// Give back: a reviewer returns a submission they took themselves, before completing its
+// review for the current round (self_select::give_back() re-checks all of it).
+if (!$submissionid && data_submitted() && ($givebackid = optional_param('givebacksubmission', 0, PARAM_INT))) {
+    require_sesskey();
+    $result = self_select::give_back($confprogram, (int) $confsubmissionscm->instance, $givebackid, (int) $USER->id);
+    redirect(
+        $queueurl,
+        get_string('giveback_' . $result, 'mod_confprogram'),
+        null,
+        $result === self_select::RESULT_RETURNED
+            ? \core\output\notification::NOTIFY_SUCCESS
+            : \core\output\notification::NOTIFY_WARNING
+    );
+}
+
 if (!$submissionid) {
     // Review queue mode. No form/redirect involved here, so it's safe to render
     // normally (this branch's own header()/footer() calls are unaffected by the fix
@@ -133,6 +148,17 @@ if (!$submissionid) {
 
     echo $OUTPUT->heading(get_string('pendingreviews', 'mod_confprogram'), $headinglevel + 1);
     if ($pending) {
+        // Submissions this reviewer took themselves can be given back until reviewed;
+        // organiser-made assignments cannot (see self_select::give_back()).
+        $selfselectedids = array_map('intval', $DB->get_fieldset_select(
+            'confprogram_assignment',
+            'submissionid',
+            'confprogram = ? AND reviewerid = ? AND selfselected = 1',
+            [$confprogram->id, $USER->id]
+        ));
+        echo html_writer::start_tag('form', ['method' => 'post', 'action' => $queueurl->out_omit_querystring()]);
+        echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'id', 'value' => $cm->id]);
+        echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
         $table = new html_table();
         $table->head = [
             get_string('title', 'mod_confsubmissions'),
@@ -142,13 +168,27 @@ if (!$submissionid) {
         $table->attributes['class'] = 'generaltable';
         foreach ($pending as $row) {
             $reviewurl = new moodle_url('/mod/confprogram/review.php', ['id' => $cm->id, 'submissionid' => $row->submission->id]);
+            $actions = html_writer::link($reviewurl, get_string('startreview', 'mod_confprogram'));
+            if (in_array((int) $row->submission->id, $selfselectedids, true)) {
+                $actions .= ' ' . html_writer::tag('button', get_string('givebackbutton', 'mod_confprogram'), [
+                    'type'       => 'submit',
+                    'name'       => 'givebacksubmission',
+                    'value'      => $row->submission->id,
+                    'class'      => 'btn btn-outline-secondary btn-sm ms-2',
+                    'aria-label' => get_string('givebackbuttonfor', 'mod_confprogram', format_string($row->submission->title)),
+                ]);
+            }
             $table->data[] = [
                 format_string($row->submission->title),
                 $row->round,
-                html_writer::link($reviewurl, get_string('startreview', 'mod_confprogram')),
+                $actions,
             ];
         }
         echo html_writer::table($table);
+        echo html_writer::end_tag('form');
+        if ($selfselectedids) {
+            echo html_writer::tag('p', get_string('giveback_desc', 'mod_confprogram'), ['class' => 'text-muted small']);
+        }
     } else {
         echo $OUTPUT->notification(get_string('noreviewspending', 'mod_confprogram'), 'info');
     }
@@ -182,6 +222,16 @@ if (!$submissionid) {
         $needed = self_select::reviewers_needed($confprogram);
         echo html_writer::tag('p', get_string('selfselectsubmissions_desc', 'mod_confprogram', $needed));
         $open = self_select::get_open_submissions($confprogram, (int) $confsubmissionscm->instance, (int) $USER->id);
+        // The "maximum reviews per reviewer" setting caps how many a reviewer takes; at the
+        // cap the list still shows, with its buttons disabled (select() refuses it anyway).
+        $cap = self_select::cap_status($confprogram, (int) $confsubmissionscm->instance, (int) $USER->id);
+        if ($cap->max > 0) {
+            if ($cap->atcap) {
+                echo $OUTPUT->notification(get_string('selfselect_capreached', 'mod_confprogram', $cap), 'warning', false);
+            } else {
+                echo html_writer::tag('p', get_string('selfselect_capstatus', 'mod_confprogram', $cap));
+            }
+        }
         if ($open) {
             echo html_writer::start_tag('form', ['method' => 'post', 'action' => $queueurl->out_omit_querystring()]);
             echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'id', 'value' => $cm->id]);
@@ -208,13 +258,17 @@ if (!$submissionid) {
                     'count'  => $row->reviewercount,
                     'needed' => $needed,
                 ]);
-                $cells[] = html_writer::tag('button', get_string('selfselectbutton', 'mod_confprogram'), [
+                $buttonattributes = [
                     'type'       => 'submit',
                     'name'       => 'selectsubmission',
                     'value'      => $row->submission->id,
                     'class'      => 'btn btn-primary btn-sm',
                     'aria-label' => get_string('selfselectbuttonfor', 'mod_confprogram', format_string($row->submission->title)),
-                ]);
+                ];
+                if ($cap->atcap) {
+                    $buttonattributes['disabled'] = 'disabled';
+                }
+                $cells[] = html_writer::tag('button', get_string('selfselectbutton', 'mod_confprogram'), $buttonattributes);
                 $table->data[] = $cells;
             }
             echo html_writer::table($table);

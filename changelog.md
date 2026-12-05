@@ -31,6 +31,18 @@
   - An optional overall feedback comment box at the bottom of the review form ("Overall feedback
     comment" setting, off by default), as Assignment's feedback comments; presenters see it with
     their reviews. The rubric's own "Show remarks to those being graded" option is unchanged.
+  - Self-select follow-up: a reviewer can give back a submission they chose ("Give back" in
+    their pending reviews) until they complete its review for the current round; it returns to
+    the list, and the unfinished rubric the form created (placeholder review, incomplete grading
+    instance and its fillings) is deleted. Organiser-made assignments cannot be given back.
+  - The existing "Default max reviews per reviewer" (and a per-reviewer override) also caps how
+    many submissions a reviewer holds in self-select: every submission in their queue counts,
+    reviewed or not, whoever assigned it. At the cap the list shows its buttons disabled with a
+    line saying why, and the server refuses another. 0 is still unlimited.
+  - The bulk decision confirmation lists every submission it will change, with its current status
+    and the new decision, then asks "Do you wish to continue?"; a long list scrolls. Singular and
+    plural strings replace "1 submissions" and "decision(s)". Without JavaScript the report now
+    shows the same list on a confirm page instead of applying at once.
   - New columns: `confprogram.allocationmethod`, `reviewersneeded`, `overallfeedback`;
     `confprogram_assignment.selfselected`; `confprogram_review.feedback`, `feedbackformat`. Covered
     by backup/restore and the privacy provider.

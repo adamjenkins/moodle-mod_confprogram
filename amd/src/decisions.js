@@ -24,6 +24,11 @@
  * decision_report::average_grade()) reaches the passing grade typed beside it,
  * and unticks the rest -- the same rule as decision_report::ids_at_or_over().
  *
+ * 2026-12-05 (follow-up 1): the bulk dialog lists every submission it will change, with
+ * its current status and the new decision, then asks "Do you wish to continue?"; the
+ * count uses singular and plural strings. Confirming sets the form's bulkconfirmed field,
+ * without which decisions.php shows its own confirm page (the no-JavaScript path).
+ *
  * 2026-07-09: the per-row and bulk confirm gates now also cover recording a
  * 'resubmit' decision specifically -- unlike accept/reject/waitlist (deferred
  * until Display phase), resubmit sends its notification IMMEDIATELY, so an
@@ -96,14 +101,61 @@ const wireSelectOver = (root) => {
 };
 
 /**
+ * Builds the bulk dialog body: the count line, a scrolling table of every checked row's
+ * title, current status and new decision, and the question. Text goes in as textContent,
+ * never as HTML, so a title cannot inject markup.
+ *
+ * @param {string} intro The count line (or the Resubmit warning)
+ * @param {NodeListOf<HTMLInputElement>} checked The checked row checkboxes
+ * @param {string} decisionLabel The new decision's name
+ * @param {Object} strings Preloaded strings
+ * @return {string} HTML
+ */
+const buildBulkMessage = (intro, checked, decisionLabel, strings) => {
+    const wrapper = document.createElement('div');
+    const introLine = document.createElement('p');
+    introLine.textContent = intro;
+    wrapper.appendChild(introLine);
+
+    const box = document.createElement('div');
+    box.className = 'mod_confprogram-bulk-list mb-3';
+    box.setAttribute('tabindex', '0');
+    const table = document.createElement('table');
+    table.className = 'generaltable mb-0';
+    const head = table.createTHead().insertRow();
+    [strings.title, strings.bulkcurrentstatus, strings.bulknewdecision].forEach((label) => {
+        const th = document.createElement('th');
+        th.setAttribute('scope', 'col');
+        th.textContent = label;
+        head.appendChild(th);
+    });
+    const body = table.createTBody();
+    checked.forEach((checkbox) => {
+        const row = body.insertRow();
+        [checkbox.dataset.title || '', checkbox.dataset.status || '', decisionLabel].forEach((text) => {
+            row.insertCell().textContent = text;
+        });
+    });
+    box.appendChild(table);
+    wrapper.appendChild(box);
+
+    const question = document.createElement('p');
+    question.className = 'fw-bold mb-0';
+    question.textContent = strings.bulkcontinue;
+    wrapper.appendChild(question);
+
+    return wrapper.innerHTML;
+};
+
+/**
  * Gates the bulk-apply button behind a confirm dialog naming the chosen
- * decision and how many submissions it will touch. A synthetic second click
+ * decision and listing every submission it will touch. A synthetic second click
  * (not form.submit(), so the button's own name=applybulkdecision/value=1
  * pair is still included in the POST body) re-enters this same listener and
  * lets the real submission through once confirmed.
  *
  * @param {HTMLElement} root The decisions form element
- * @param {Object} strings Preloaded {applybulkdecision, cancel} strings
+ * @param {Object} strings Preloaded strings (see init())
  */
 const wireBulkApply = (root, strings) => {
     const applyButton = root.querySelector('.mod_confprogram-apply-bulk-decision');
@@ -132,17 +184,22 @@ const wireBulkApply = (root, strings) => {
         // waitlist, which stay deferred until Display phase) -- a distinct,
         // stronger warning naming just the count, not the decision label (the
         // string already says "Resubmit").
+        const suffix = checked.length === 1 ? 'one' : '';
         const confirmpromise = decisionSelect.value === 'resubmit'
-            ? getString('confirmbulkdecisionresubmit', 'mod_confprogram', checked.length)
-            : getString('confirmbulkdecision', 'mod_confprogram', {decision: decisionLabel, count: checked.length});
+            ? getString('confirmbulkdecisionresubmit' + suffix, 'mod_confprogram', checked.length)
+            : getString('confirmbulkdecision' + suffix, 'mod_confprogram', {decision: decisionLabel, count: checked.length});
 
-        confirmpromise.then((message) => {
+        confirmpromise.then((intro) => {
             Notification.confirm(
                 strings.applybulkdecision,
-                message,
+                buildBulkMessage(intro, checked, decisionLabel, strings),
                 strings.applybulkdecision,
                 strings.cancel,
                 () => {
+                    const confirmedField = root.querySelector('.mod_confprogram-bulk-confirmed');
+                    if (confirmedField) {
+                        confirmedField.value = '1';
+                    }
                     applyButton.dataset.confirmed = '1';
                     applyButton.click();
                 }
@@ -203,15 +260,22 @@ export const init = async() => {
         return;
     }
 
-    const [applybulkdecision, savedecision, confirmresubmitdecision, cancel] = await getStrings([
+    const [
+        applybulkdecision, savedecision, confirmresubmitdecision, cancel,
+        title, bulkcurrentstatus, bulknewdecision, bulkcontinue,
+    ] = await getStrings([
         {key: 'applybulkdecision', component: 'mod_confprogram'},
         {key: 'savedecision', component: 'mod_confprogram'},
         {key: 'confirmresubmitdecision', component: 'mod_confprogram'},
         {key: 'cancel', component: 'core'},
+        {key: 'title', component: 'mod_confsubmissions'},
+        {key: 'bulkcurrentstatus', component: 'mod_confprogram'},
+        {key: 'bulknewdecision', component: 'mod_confprogram'},
+        {key: 'bulkcontinue', component: 'mod_confprogram'},
     ]);
 
     wireSelectAll(root);
     wireSelectOver(root);
-    wireBulkApply(root, {applybulkdecision, cancel});
+    wireBulkApply(root, {applybulkdecision, cancel, title, bulkcurrentstatus, bulknewdecision, bulkcontinue});
     wireRowDecisions(root, {savedecision, confirmresubmitdecision, cancel});
 };
