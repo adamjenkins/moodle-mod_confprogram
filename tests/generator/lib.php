@@ -25,11 +25,28 @@
 /**
  * Test data generator for mod_confprogram.
  *
- * No custom behaviour is needed yet; this simply enables
- * $this->getDataGenerator()->create_module('confprogram', ...) in tests,
- * which delegates to confprogram_add_instance() via the parent class. Note
- * that confsubmissionscmid is a required field on confprogram: tests must
- * pass an existing mod_confsubmissions course-module id explicitly.
+ * confsubmissionscmid is a required field on confprogram. PHPUnit tests pass an existing
+ * mod_confsubmissions course-module id explicitly; when none is given (Behat's "the following
+ * "activities" exist" step cannot know a cm id in advance), the course's first
+ * mod_confsubmissions activity is used.
  */
 class mod_confprogram_generator extends testing_module_generator {
+    /**
+     * Creates a confprogram instance, linking it to the course's Conference Submissions
+     * activity when no confsubmissionscmid is given.
+     *
+     * @param array|stdClass|null $record
+     * @param array|null $options
+     * @return stdClass The created instance
+     */
+    public function create_instance($record = null, ?array $options = null) {
+        $record = (array) $record;
+        if (empty($record['confsubmissionscmid']) && !empty($record['course'])) {
+            $cms = get_coursemodules_in_course('confsubmissions', (int) $record['course']);
+            if ($cms) {
+                $record['confsubmissionscmid'] = (int) reset($cms)->id;
+            }
+        }
+        return parent::create_instance($record, $options);
+    }
 }

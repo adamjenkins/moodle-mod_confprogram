@@ -151,6 +151,8 @@ class get_submission_detail extends external_api {
     public static function execute_returns(): external_single_structure {
         return new external_single_structure([
             'title' => new external_value(PARAM_TEXT, 'Submission title, for the modal heading'),
+            // Raw: HTML rendered on the server from the submission_modal template, every value in it
+            // escaped by the template or by field_formatter.
             'html' => new external_value(PARAM_RAW, 'Pre-rendered modal body HTML'),
         ]);
     }

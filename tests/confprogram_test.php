@@ -172,4 +172,62 @@ final class confprogram_test extends advanced_testcase {
         $this->assertTrue($DB->record_exists('confprogram_fieldsetting', ['confprogram' => $confprogram->id]));
         $this->assertSame('review', $DB->get_field('confprogram', 'phase', ['id' => $confprogram->id]));
     }
+
+    /**
+     * Course reset removes the reviewers' rubric fillings (levels and remarks) with the grading
+     * instances, instead of leaving the fillings orphaned (preflight 7j, 2026-12-05). The
+     * rubric itself, the definition, survives the reset.
+     */
+    public function test_reset_userdata_removes_rubric_fillings(): void {
+        global $CFG, $DB;
+        $this->resetAfterTest();
+        require_once($CFG->dirroot . '/mod/confprogram/lib.php');
+        require_once($CFG->dirroot . '/grade/grading/lib.php');
+        // The rubric generator must run as a user.
+        $this->setAdminUser();
+
+        $course = $this->getDataGenerator()->create_course(['summary' => '']);
+        $confsubmissions = $this->getDataGenerator()->create_module('confsubmissions', ['course' => $course->id]);
+        $confsubmissionscm = get_coursemodule_from_instance('confsubmissions', $confsubmissions->id);
+        $confprogram = $this->getDataGenerator()->create_module('confprogram', [
+            'course'              => $course->id,
+            'confsubmissionscmid' => $confsubmissionscm->id,
+        ]);
+        $context = \context_module::instance(get_coursemodule_from_instance('confprogram', $confprogram->id)->id);
+        $reviewer = $this->getDataGenerator()->create_user();
+        $submissionid = (int) $DB->insert_record('confsubmissions_submission', (object) [
+            'confsubmissions' => $confsubmissions->id,
+            'userid'          => $this->getDataGenerator()->create_user()->id,
+            'title'           => 'A Test Talk',
+            'abstract'        => 'Abstract text',
+            'status'          => 'submitted',
+            'timecreated'     => time(),
+            'timemodified'    => time(),
+        ]);
+
+        /** @var \gradingform_rubric_generator $rubricgenerator */
+        $rubricgenerator = $this->getDataGenerator()->get_plugin_generator('gradingform_rubric');
+        $controller = $rubricgenerator->get_test_rubric($context, 'mod_confprogram', 'review');
+        $reviewid = api::upsert_review((int) $confprogram->id, $submissionid, (int) $reviewer->id, 1, 0, null);
+        $instance = $controller->get_or_create_instance(0, (int) $reviewer->id, $reviewid);
+        $instance->update($rubricgenerator->get_test_form_data($controller, $reviewid, 1.0, 'A remark', 0.0, ''));
+        $instanceid = (int) $instance->get_id();
+        $this->assertTrue($DB->record_exists('gradingform_rubric_fillings', ['instanceid' => $instanceid]));
+
+        confprogram_reset_userdata((object) ['courseid' => $course->id, 'reset_confprogram_reviews' => 1]);
+
+        $this->assertFalse($DB->record_exists('grading_instances', ['id' => $instanceid]));
+        $this->assertFalse($DB->record_exists('gradingform_rubric_fillings', ['instanceid' => $instanceid]));
+        $this->assertTrue($DB->record_exists('grading_definitions', ['id' => $controller->get_definition()->id]));
+    }
+
+    /**
+     * Managing notifications lets a user compose emails sent to every decided speaker, so the
+     * capability carries RISK_SPAM as well as RISK_XSS (preflight 7j, 2026-12-05).
+     */
+    public function test_managenotifications_carries_spam_and_xss_risk(): void {
+        $info = get_capability_info('mod/confprogram:managenotifications');
+        $this->assertSame(RISK_SPAM, (int) $info->riskbitmask & RISK_SPAM);
+        $this->assertSame(RISK_XSS, (int) $info->riskbitmask & RISK_XSS);
+    }
 }

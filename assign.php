@@ -276,7 +276,8 @@ foreach ($submissions as $submission) {
         if (in_array((int) $submission->id, $presentingbyreviewer[(int) $reviewer->id] ?? [], true)) {
             continue;
         }
-        $reviewerselect[$reviewer->id] = fullname($reviewer);
+        // Escaped: html_writer::select() prints option labels as HTML.
+        $reviewerselect[$reviewer->id] = s(fullname($reviewer));
     }
     $assigncell = html_writer::select($reviewerselect, 'reviewerselect_' . $submission->id, 0, null, [
         // Names WHICH submission this per-row select assigns a reviewer to (WCAG 4.1.2).

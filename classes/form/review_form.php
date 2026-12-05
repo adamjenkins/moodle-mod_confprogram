@@ -82,6 +82,8 @@ class review_form extends \moodleform {
                 ['rows' => 10],
                 self::feedback_editor_options($this->_customdata['context'] ?? null)
             );
+            // Editor HTML: stored with its format and shown only through format_text() (cleaned,
+            // noclean => false in feedback_editor_options()).
             $mform->setType('feedback_editor', PARAM_RAW);
             $mform->addHelpButton('feedback_editor', 'overallfeedback', 'mod_confprogram');
         }

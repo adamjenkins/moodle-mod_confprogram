@@ -36,7 +36,8 @@ The activity runs in two phases, switched from edit mode.
 **Both phases**
 
 - **Decision notifications** email each speaker on Accept/Reject/Waitlist — but only once the instance reaches Display phase (the same embargo used for syncing status back to `mod_confsubmissions`). Templates are editable and can be switched off per activity.
-- **Backup/restore & course reset** — fully supported. Reset clears reviews, decisions, favourites and unvetted flags and returns the instance to Review phase; display settings and templates survive.
+- **Backup/restore & course reset** — fully supported. Reset clears reviews (with the reviewers' rubric scores and remarks), decisions, favourites and unvetted flags and returns the instance to Review phase; display settings and templates survive.
+- **Privacy** — the privacy provider exports and erases a reviewer's rubric scores and remarks with their reviews.
 
 ## Requirements
 

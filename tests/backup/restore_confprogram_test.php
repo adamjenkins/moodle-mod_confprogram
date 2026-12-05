@@ -167,4 +167,110 @@ final class restore_confprogram_test extends \restore_date_testcase {
         $this->assertSame((int) $newreview->id, (int) $newgradinginstance->itemid);
         $this->assertEqualsWithDelta(85.0, (float) $newgradinginstance->rawgrade, 0.001);
     }
+
+    /**
+     * Creates a course with a linked confsubmissions/confprogram pair and one submission.
+     *
+     * @return array{course: \stdClass, confsubmissions: \stdClass, confprogram: \stdClass, submissionid: int}
+     */
+    private function create_pair(): array {
+        global $DB;
+        $course = $this->getDataGenerator()->create_course(['startdate' => $this->startdate, 'summary' => '']);
+        $confsubmissions = $this->getDataGenerator()->create_module('confsubmissions', ['course' => $course->id]);
+        $confsubmissionscm = get_coursemodule_from_instance('confsubmissions', $confsubmissions->id);
+        $confprogram = $this->getDataGenerator()->create_module('confprogram', [
+            'course'              => $course->id,
+            'confsubmissionscmid' => $confsubmissionscm->id,
+        ]);
+        $submissionid = (int) $DB->insert_record('confsubmissions_submission', (object) [
+            'confsubmissions' => $confsubmissions->id,
+            'userid'          => $this->getDataGenerator()->create_user()->id,
+            'title'           => 'A Test Talk',
+            'abstract'        => 'Abstract text',
+            'status'          => 'submitted',
+            'timecreated'     => time(),
+            'timemodified'    => time(),
+        ]);
+        return [
+            'course'          => $course,
+            'confsubmissions' => $confsubmissions,
+            'confprogram'     => $confprogram,
+            'submissionid'    => $submissionid,
+        ];
+    }
+
+    /**
+     * The Display setting of an optional field ("opt<field id>") follows the field to its
+     * restored id (preflight 4d, 2026-12-05); before, it kept the old id and the setting
+     * was lost in the new course.
+     */
+    public function test_restore_remaps_optional_field_settings(): void {
+        global $DB;
+        $pair = $this->create_pair();
+        $fieldid = \mod_confsubmissions\api::add_field((int) $pair['confsubmissions']->id, 'Language', 'text', null, false);
+        \mod_confprogram\local\field_settings::upsert((int) $pair['confprogram']->id, [
+            'opt' . $fieldid => ['showinlist' => 1, 'showinmodal' => 1],
+            'abstract'       => ['showinlist' => 0, 'showinmodal' => 1],
+        ]);
+
+        $newcourseid = $this->backup_and_restore($pair['course']);
+
+        $newconfsubmissions = $DB->get_record('confsubmissions', ['course' => $newcourseid], '*', MUST_EXIST);
+        $newfieldid = (int) $DB->get_field('confsubmissions_field', 'id', ['confsubmissions' => $newconfsubmissions->id]);
+        $newconfprogram = $DB->get_record('confprogram', ['course' => $newcourseid], '*', MUST_EXIST);
+        $settings = $DB->get_records_menu(
+            'confprogram_fieldsetting',
+            ['confprogram' => $newconfprogram->id],
+            'fieldname',
+            'fieldname, showinlist'
+        );
+
+        $this->assertNotSame($fieldid, $newfieldid);
+        $this->assertSame(['abstract' => '0', 'opt' . $newfieldid => '1'], $settings);
+    }
+
+    /**
+     * Restore keeps every value the settings form allows within that form's set (preflight 3a,
+     * 2026-12-05): a backup is input, so an out-of-set phase, allocation method, reviewer count,
+     * decision or notification type does not reach the restored activity.
+     */
+    public function test_restore_clamps_out_of_set_values(): void {
+        global $DB;
+        $pair = $this->create_pair();
+        $confprogramid = (int) $pair['confprogram']->id;
+        $DB->update_record('confprogram', (object) [
+            'id'               => $confprogramid,
+            'phase'            => 'bogus',
+            'allocationmethod' => 'bogus',
+            'reviewersneeded'  => -3,
+        ]);
+        $DB->insert_record('confprogram_decision', (object) [
+            'confprogram'  => $confprogramid,
+            'submissionid' => $pair['submissionid'],
+            'decision'     => 'bogus',
+            'round'        => 1,
+            'decidedby'    => 0,
+            'notifiedtime' => 0,
+            'superseded'   => 0,
+            'timecreated'  => time(),
+        ]);
+        $DB->insert_record('confprogram_notiftemplate', (object) [
+            'confprogram'  => $confprogramid,
+            'notiftype'    => 'bogus',
+            'subject'      => 'S',
+            'body'         => 'B',
+            'bodyformat'   => FORMAT_HTML,
+            'timecreated'  => time(),
+            'timemodified' => time(),
+        ]);
+
+        $newcourseid = $this->backup_and_restore($pair['course']);
+
+        $restored = $DB->get_record('confprogram', ['course' => $newcourseid], '*', MUST_EXIST);
+        $this->assertSame('review', $restored->phase);
+        $this->assertSame('manual', $restored->allocationmethod);
+        $this->assertSame(1, (int) $restored->reviewersneeded);
+        $this->assertFalse($DB->record_exists('confprogram_decision', ['confprogram' => $restored->id]));
+        $this->assertFalse($DB->record_exists('confprogram_notiftemplate', ['confprogram' => $restored->id]));
+    }
 }

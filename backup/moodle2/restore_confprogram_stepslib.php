@@ -91,6 +91,14 @@ class restore_confprogram_activity_structure_step extends restore_activity_struc
 
         $data = (object) $data;
         $data->course = $this->get_courseid();
+        // A backup is input: keep each value within the set its settings form allows.
+        if (!in_array($data->phase ?? '', ['review', 'display'], true)) {
+            $data->phase = 'review';
+        }
+        if (!in_array($data->allocationmethod ?? '', ['manual', 'selfselect'], true)) {
+            $data->allocationmethod = 'manual';
+        }
+        $data->reviewersneeded = max(1, (int) ($data->reviewersneeded ?? 2));
 
         $newitemid = $DB->insert_record('confprogram', $data);
         $this->apply_activity_instance($newitemid);
@@ -122,6 +130,10 @@ class restore_confprogram_activity_structure_step extends restore_activity_struc
 
         $data = (object) $data;
         $data->confprogram = $this->get_new_parentid('confprogram');
+        // Only the decision types a template can be written for.
+        if (!in_array($data->notiftype ?? '', \mod_confprogram\local\notifier::NOTIFIABLE_DECISIONS, true)) {
+            return;
+        }
 
         $DB->insert_record('confprogram_notiftemplate', $data);
     }
@@ -217,6 +229,10 @@ class restore_confprogram_activity_structure_step extends restore_activity_struc
         global $DB;
 
         $data = (object) $data;
+        // Only the four decisions an organiser can make.
+        if (!in_array($data->decision ?? '', ['accept', 'reject', 'resubmit', 'waitlist'], true)) {
+            return;
+        }
         $data->confprogram = $this->get_new_parentid('confprogram');
         $data->decidedby = $this->get_mappingid('user', $data->decidedby);
 
@@ -287,6 +303,31 @@ class restore_confprogram_activity_structure_step extends restore_activity_struc
         // happens to share the old numeric id in the destination site. An organiser must
         // re-link the setting to recover.
         $DB->set_field('confprogram', 'confsubmissionscmid', $newcmid ?: 0, ['id' => $confprogramid]);
+
+        // An optional field's Display setting is keyed "opt<confsubmissions_field id>": follow the
+        // field to its restored id. A field not restored with it (this activity duplicated on its
+        // own) keeps its id, which still names the same course's field.
+        $prefix = \mod_confprogram\local\field_settings::OPTIONAL_FIELD_PREFIX;
+        $settings = $DB->get_records('confprogram_fieldsetting', ['confprogram' => $confprogramid]);
+        $renames = [];
+        foreach ($settings as $setting) {
+            $oldfieldid = \mod_confprogram\local\field_settings::optional_fieldid_from_key($setting->fieldname);
+            if ($oldfieldid === null) {
+                continue;
+            }
+            $newfieldid = $this->get_mappingid('confsubmissions_field', $oldfieldid);
+            if ($newfieldid && (int) $newfieldid !== $oldfieldid) {
+                $renames[$setting->id] = $prefix . $newfieldid;
+            }
+        }
+        // Two passes through a temporary name, so a new name that equals another row's old one
+        // never meets the (confprogram, fieldname) unique key.
+        foreach (array_keys($renames) as $settingid) {
+            $DB->set_field('confprogram_fieldsetting', 'fieldname', 'tmp' . $settingid, ['id' => $settingid]);
+        }
+        foreach ($renames as $settingid => $newname) {
+            $DB->set_field('confprogram_fieldsetting', 'fieldname', $newname, ['id' => $settingid]);
+        }
 
         foreach (
             ['confprogram_assignment', 'confprogram_review', 'confprogram_decision',

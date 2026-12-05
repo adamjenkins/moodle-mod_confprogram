@@ -225,18 +225,11 @@ function confprogram_reset_course_form_defaults($course) {
  * left untouched, matching mod_confsubmissions's own "config survives a reset, user data
  * doesn't" convention.
  *
- * Grading data cleanup is best-effort, not exhaustive: every grading_instances row
- * scoped to each instance's own module context (safe to wholesale-delete -- a module
- * context's grading data is exclusively that instance's own, never shared) is deleted
- * directly, but a grading-method-specific table (e.g. gradingform_rubric_fillings) is
- * NOT also cleaned up via that method's own gradingform_instance::cancel(), unlike a full
- * instance deletion (which core's own context::delete_content() handles correctly via
- * \grading_manager::delete_all_for_context()). This leaves a harmless orphaned row behind
- * in that plugin-specific table -- never surfaced anywhere, since core always joins FROM
- * grading_instances, never the reverse -- traded off against the cost of dispatching to
- * every active grading method's own per-instance cleanup API individually during a reset.
- * Rubric CRITERIA/LEVELS (the grading_definitions themselves) are never touched, matching
- * the "config survives a reset" convention above.
+ * Grading data: every grading instance in each instance's own module context goes, with its
+ * method-specific filling (for a rubric, gradingform_rubric_fillings: the levels chosen and the
+ * reviewers' remarks), through \core_grading\privacy\provider::delete_instance_data(), which
+ * calls the grading method's own cleanup. Rubric CRITERIA/LEVELS (the grading_definitions
+ * themselves) are never touched, matching the "config survives a reset" convention above.
  *
  * @param stdClass $data The data submitted from the reset course form
  * @return array status array
@@ -261,13 +254,7 @@ function confprogram_reset_userdata($data) {
             $cm = get_coursemodule_from_instance('confprogram', $confprogramid, $data->courseid);
             if ($cm) {
                 $context = context_module::instance($cm->id);
-                $DB->delete_records_select(
-                    'grading_instances',
-                    'definitionid IN (SELECT id FROM {grading_definitions}
-                        WHERE areaid IN (SELECT id FROM {grading_areas}
-                            WHERE contextid = ? AND component = ?))',
-                    [$context->id, 'mod_confprogram']
-                );
+                \core_grading\privacy\provider::delete_instance_data($context);
             }
 
             $DB->set_field('confprogram', 'phase', 'review', ['id' => $confprogramid]);

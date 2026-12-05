@@ -208,6 +208,98 @@ final class provider_test extends provider_testcase {
     }
 
     /**
+     * Fills in the reviewer's rubric for their review in the fixture, with a remark.
+     *
+     * @param array $fixture From create_fixture()
+     * @return array{reviewid: int, instanceid: int}
+     */
+    private function fill_rubric(array $fixture): array {
+        global $CFG, $DB;
+        require_once($CFG->dirroot . '/grade/grading/lib.php');
+        // The rubric generator must run as a user.
+        $this->setAdminUser();
+
+        $reviewid = (int) $DB->get_field('confprogram_review', 'id', ['reviewerid' => $fixture['reviewer']->id]);
+        /** @var \gradingform_rubric_generator $rubricgenerator */
+        $rubricgenerator = $this->getDataGenerator()->get_plugin_generator('gradingform_rubric');
+        $controller = $rubricgenerator->get_test_rubric($fixture['context'], 'mod_confprogram', 'review');
+        $instance = $controller->get_or_create_instance(0, (int) $fixture['reviewer']->id, $reviewid);
+        $instance->update($rubricgenerator->get_test_form_data(
+            $controller,
+            $reviewid,
+            1.0,
+            'Only the reviewer wrote this remark',
+            0.0,
+            ''
+        ));
+        $instanceid = (int) $instance->get_id();
+        $DB->set_field('confprogram_review', 'gradinginstanceid', $instanceid, ['id' => $reviewid]);
+        $this->assertTrue($DB->record_exists('gradingform_rubric_fillings', ['instanceid' => $instanceid]));
+
+        return ['reviewid' => $reviewid, 'instanceid' => $instanceid];
+    }
+
+    /**
+     * A reviewer's rubric filling (levels and remarks, stored by core grading with the review
+     * id as itemid) is part of their export, and goes when their data is erased (preflight 4a,
+     * 2026-12-05): one user, a userlist, and the whole context.
+     */
+    public function test_rubric_fillings_are_exported_and_erased(): void {
+        global $DB;
+        $this->resetAfterTest();
+
+        // Export.
+        $fixture = $this->create_fixture();
+        $rubric = $this->fill_rubric($fixture);
+        $this->export_context_data_for_user((int) $fixture['reviewer']->id, $fixture['context'], 'mod_confprogram');
+        $exported = writer::with_context($fixture['context'])->get_data([
+            'reviews_completed',
+            (string) $rubric['reviewid'],
+            get_string('rubric', 'gradingform_rubric'),
+            $rubric['instanceid'],
+        ]);
+        $this->assertStringContainsString('Only the reviewer wrote this remark', json_encode($exported));
+
+        // One user.
+        provider::delete_data_for_user(
+            new approved_contextlist($fixture['reviewer'], 'mod_confprogram', [$fixture['context']->id])
+        );
+        $this->assertFalse($DB->record_exists('grading_instances', ['id' => $rubric['instanceid']]));
+        $this->assertFalse($DB->record_exists('gradingform_rubric_fillings', ['instanceid' => $rubric['instanceid']]));
+
+        // A userlist.
+        $fixture = $this->create_fixture();
+        $rubric = $this->fill_rubric($fixture);
+        provider::delete_data_for_users(
+            new approved_userlist($fixture['context'], 'mod_confprogram', [(int) $fixture['reviewer']->id])
+        );
+        $this->assertFalse($DB->record_exists('grading_instances', ['id' => $rubric['instanceid']]));
+        $this->assertFalse($DB->record_exists('gradingform_rubric_fillings', ['instanceid' => $rubric['instanceid']]));
+
+        // The whole context.
+        $fixture = $this->create_fixture();
+        $rubric = $this->fill_rubric($fixture);
+        provider::delete_data_for_all_users_in_context($fixture['context']);
+        $this->assertFalse($DB->record_exists('grading_instances', ['id' => $rubric['instanceid']]));
+        $this->assertFalse($DB->record_exists('gradingform_rubric_fillings', ['instanceid' => $rubric['instanceid']]));
+        $this->assertFalse($DB->record_exists('confprogram_review', ['id' => $rubric['reviewid']]));
+    }
+
+    /**
+     * The metadata names the core grading subsystem, which stores the rubric fillings.
+     */
+    public function test_metadata_links_core_grading(): void {
+        $collection = provider::get_metadata(new \core_privacy\local\metadata\collection('mod_confprogram'));
+        $links = [];
+        foreach ($collection->get_collection() as $item) {
+            if ($item instanceof \core_privacy\local\metadata\types\subsystem_link) {
+                $links[] = $item->get_name();
+            }
+        }
+        $this->assertContains('core_grading', $links);
+    }
+
+    /**
      * The userlist (bulk) delete path applies the same anonymise-vs-delete split.
      */
     public function test_delete_data_for_users_matches_single_user_semantics(): void {

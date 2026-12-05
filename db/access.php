@@ -135,7 +135,8 @@ $capabilities = [
 
     // Edit the decision-notification email template.
     'mod/confprogram:managenotifications' => [
-        'riskbitmask'  => RISK_XSS,
+        // Composes the decision emails sent to every decided speaker.
+        'riskbitmask'  => RISK_XSS | RISK_SPAM,
         'captype'      => 'write',
         'contextlevel' => CONTEXT_MODULE,
         'archetypes'   => [

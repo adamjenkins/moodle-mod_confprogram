@@ -69,6 +69,23 @@ final class format_rubric_text_test extends advanced_testcase {
     }
 
     /**
+     * Too many texts in one call is refused with a translatable message, not literal English
+     * (preflight 6g, 2026-12-05).
+     */
+    public function test_too_many_texts_message_is_a_lang_string(): void {
+        $this->resetAfterTest();
+        [$course, $cmid] = $this->create_fixture();
+        $this->setUser($this->getDataGenerator()->create_and_enrol($course, 'editingteacher'));
+
+        try {
+            format_rubric_text::execute($cmid, array_fill(0, 501, 'x'));
+            $this->fail('501 texts were accepted');
+        } catch (\invalid_parameter_exception $e) {
+            $this->assertStringContainsString(get_string('error:toomanytexts', 'mod_confprogram'), $e->getMessage());
+        }
+    }
+
+    /**
      * A student, who neither manages grading forms nor reviews, is refused.
      */
     public function test_student_is_refused(): void {

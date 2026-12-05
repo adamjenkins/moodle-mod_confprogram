@@ -74,6 +74,9 @@ class notiftemplate_form extends \moodleform {
             null,
             $editoroptions
         );
+        // Editor HTML for an email body written by managenotifications holders (RISK_XSS): sent as
+        // the message's HTML with placeholder values escaped by s() (notifier::notify_decision()), never
+        // shown on a Moodle page.
         $mform->setType('body', PARAM_RAW);
         $mform->addHelpButton('body', 'notifbody', 'mod_confprogram');
 

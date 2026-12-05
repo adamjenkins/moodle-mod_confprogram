@@ -45,6 +45,9 @@ class format_rubric_text extends external_api {
     public static function execute_parameters(): external_function_parameters {
         return new external_function_parameters([
             'cmid'  => new external_value(PARAM_INT, 'The confprogram course-module id'),
+            // Raw: the rubric source holds multilang markup (<span lang>, {mlang}) and text such as
+            // "Score < 3", which PARAM_TEXT would change and validate_parameters() then refuses. It is
+            // only passed to format_string() and returned as plain text (rubric_text::format()).
             'texts' => new external_multiple_structure(
                 new external_value(PARAM_RAW, 'A criterion description or level definition as typed')
             ),
@@ -69,7 +72,7 @@ class format_rubric_text extends external_api {
             require_capability('moodle/grade:managegradingforms', $context);
         }
         if (count($params['texts']) > self::MAX_TEXTS) {
-            throw new \invalid_parameter_exception('Too many texts');
+            throw new \invalid_parameter_exception(get_string('error:toomanytexts', 'mod_confprogram'));
         }
 
         return array_map(
@@ -84,6 +87,8 @@ class format_rubric_text extends external_api {
      * @return external_multiple_structure
      */
     public static function execute_returns(): external_multiple_structure {
+        // Raw: plain text that may hold "<" (e.g. "Score < 3"); rubric_multilang.js inserts it as
+        // textContent, never as HTML.
         return new external_multiple_structure(
             new external_value(PARAM_RAW, 'The text as the reader sees it, plain text')
         );

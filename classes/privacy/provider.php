@@ -44,11 +44,15 @@ use core_privacy\local\request\writer;
  *
  * mod_confsubmissions's own tables (the submissions being vetted) are that plugin's
  * privacy responsibility, not this one's; a submissionid stored on these rows is a
- * cross-plugin reference, not personal data owned by this plugin. The rubric fill-in
- * DETAIL (per-criterion levels and remark text) is stored by core's advanced grading
- * API (grading_areas / grading_definitions / grading_instances) and is that core
- * subsystem's privacy responsibility -- but confprogram_review itself (reviewerid +
- * the aggregate grade + round), this plugin's own mirror row, IS covered here.
+ * cross-plugin reference, not personal data owned by this plugin.
+ *
+ * The rubric filling of each review (the level chosen per criterion and the reviewer's
+ * remarks) is stored by core's advanced grading API, keyed by itemid = the confprogram_review
+ * id. Core's own provider exports only grading definitions: an instance's filling is
+ * exported and erased only when the component that owns the item asks, through
+ * \core_grading\privacy\provider::export_item_data() and delete_instance_data(), as
+ * mod_assign does for its grades. This provider does that for every review it exports or
+ * deletes, and links the core_grading subsystem in its metadata.
  *
  * @package    mod_confprogram
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
@@ -109,6 +113,8 @@ class provider implements
             'setby'       => 'privacy:metadata:confprogram_unvetted:setby',
             'timecreated' => 'privacy:metadata:confprogram_unvetted:timecreated',
         ], 'privacy:metadata:confprogram_unvetted');
+
+        $collection->add_subsystem_link('core_grading', [], 'privacy:metadata:core_grading');
 
         return $collection;
     }
@@ -284,6 +290,14 @@ class provider implements
                     'timemodified' => \core_privacy\local\request\transform::datetime($r->timemodified),
                 ], array_values($reviews));
                 writer::with_context($context)->export_data(['reviews_completed'], (object) ['reviews' => $data]);
+                // Each review's rubric filling, stored by core grading under the review id.
+                foreach ($reviews as $review) {
+                    \core_grading\privacy\provider::export_item_data(
+                        $context,
+                        (int) $review->id,
+                        ['reviews_completed', (string) $review->id]
+                    );
+                }
             }
 
             $decisions = $DB->get_records(
@@ -352,6 +366,8 @@ class provider implements
         $DB->delete_records('confprogram_decision', ['confprogram' => $confprogram->id]);
         $DB->delete_records('confprogram_favourite', ['confprogram' => $confprogram->id]);
         $DB->delete_records('confprogram_unvetted', ['confprogram' => $confprogram->id]);
+        // Every rubric filling in this context, then the reviews they belong to.
+        \core_grading\privacy\provider::delete_instance_data($context);
         $DB->delete_records('confprogram_review', ['confprogram' => $confprogram->id]);
     }
 
@@ -408,6 +424,16 @@ class provider implements
                 'confprogram' => $confprogram->id,
                 'setby'       => $userid,
             ]);
+            // The user's rubric fillings (core grading, itemid = review id), then their reviews.
+            $reviewids = $DB->get_fieldset_select(
+                'confprogram_review',
+                'id',
+                'confprogram = ? AND reviewerid = ?',
+                [$confprogram->id, $userid]
+            );
+            foreach ($reviewids as $reviewid) {
+                \core_grading\privacy\provider::delete_instance_data($context, (int) $reviewid);
+            }
             $DB->delete_records('confprogram_review', [
                 'confprogram' => $confprogram->id,
                 'reviewerid'  => $userid,
@@ -474,6 +500,16 @@ class provider implements
             "confprogram = ? AND setby $insql",
             array_merge([$confprogram->id], $params)
         );
+        // The users' rubric fillings (core grading, itemid = review id), then their reviews.
+        $reviewids = $DB->get_fieldset_select(
+            'confprogram_review',
+            'id',
+            "confprogram = ? AND reviewerid $insql",
+            array_merge([$confprogram->id], $params)
+        );
+        if ($reviewids) {
+            \core_grading\privacy\provider::delete_data_for_instances($context, array_map('intval', $reviewids));
+        }
         $DB->delete_records_select(
             'confprogram_review',
             "confprogram = ? AND reviewerid $insql",
