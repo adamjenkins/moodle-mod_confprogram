@@ -178,6 +178,45 @@ class field_formatter {
     }
 
     /**
+     * Returns a field's value as HTML ready to print: typed multi-line text (the abstract and
+     * long-text fields) as <p> paragraphs (text::paragraphs()), every other value escaped with
+     * s(). Empty when the field has no value.
+     *
+     * @param string $fieldkey A field key as returned by field_settings::get_available_fields()
+     * @param \stdClass $submission The confsubmissions_submission record
+     * @return string HTML
+     */
+    public static function format_value_html(string $fieldkey, \stdClass $submission): string {
+        $value = self::format_value($fieldkey, $submission);
+        if ($value === '') {
+            return '';
+        }
+        return self::is_multiline($fieldkey) ? text::paragraphs($value) : s($value);
+    }
+
+    /**
+     * Whether a field holds typed text that can run to several paragraphs: the abstract, or a
+     * Conference submissions field of type textarea.
+     *
+     * @param string $fieldkey A field key as returned by field_settings::get_available_fields()
+     * @return bool
+     */
+    public static function is_multiline(string $fieldkey): bool {
+        if ($fieldkey === 'abstract') {
+            return true;
+        }
+        $fieldid = field_settings::optional_fieldid_from_key($fieldkey);
+        if ($fieldid === null) {
+            return false;
+        }
+        if (!array_key_exists($fieldid, self::$fieldcache)) {
+            self::$fieldcache[$fieldid] = submissions_api::get_field($fieldid);
+        }
+        $field = self::$fieldcache[$fieldid];
+        return $field && $field->type === 'textarea';
+    }
+
+    /**
      * A submission's title as plain text, for an HTML attribute (an aria-label) that
      * html_writer escapes itself: an escaped format_string() there is escaped twice, and a
      * screen reader reads "Q&amp;A".

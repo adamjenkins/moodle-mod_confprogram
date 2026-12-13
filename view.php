@@ -528,8 +528,8 @@ if ($confprogram->phase === 'review') {
         }
 
         foreach ($listfields as $fieldname) {
-            $value = field_formatter::format_value($fieldname, $submission);
-            $cellshtml .= html_writer::div(s($value), '', [
+            // The abstract and long-text fields come as <p> paragraphs; other values escaped.
+            $cellshtml .= html_writer::div(field_formatter::format_value_html($fieldname, $submission), '', [
                 'role' => 'cell', 'data-label' => field_formatter::get_label($fieldname),
             ]);
         }

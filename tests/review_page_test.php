@@ -307,4 +307,37 @@ final class review_page_test extends advanced_testcase {
         $html = \mod_confprogram\local\review_display::render($context, [$review], false);
         $this->assertStringNotContainsString('Clear aims', $html);
     }
+
+    /**
+     * The abstract and a long-text (textarea) field are shown as real paragraphs, so a
+     * paragraph line-width setting applies to them (owner, 2026-12-13: "the submitted abstracts
+     * are appearing in a div, but they're not appearing with the paragraphs in p tags").
+     */
+    public function test_abstract_and_long_text_field_render_as_paragraphs(): void {
+        global $DB;
+        $this->resetAfterTest();
+
+        $scenario = $this->setup_scenario(0);
+        $DB->set_field(
+            'confsubmissions_submission',
+            'abstract',
+            "First paragraph.\r\n\r\nSecond, line one\r\nline two & more",
+            ['id' => $scenario['submissionid']]
+        );
+        $notesid = \mod_confsubmissions\api::add_field($scenario['confsubmissionsid'], 'Notes', 'textarea', null, false);
+        $DB->insert_record('confsubmissions_fieldval', (object) [
+            'submissionid' => $scenario['submissionid'],
+            'fieldid'      => $notesid,
+            'value'        => "Needs a room with a piano.\n\nAvailable on day two only.",
+        ]);
+        $this->setUser($scenario['reviewer']);
+
+        $html = $this->render_review_page($scenario['cm'], $scenario['submissionid']);
+
+        $this->assertStringContainsString(
+            '<p>First paragraph.</p><p>Second, line one<br>line two &amp; more</p>',
+            $html
+        );
+        $this->assertStringContainsString('<p>Needs a room with a piano.</p><p>Available on day two only.</p>', $html);
+    }
 }

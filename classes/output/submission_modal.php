@@ -24,17 +24,17 @@ use templatable;
  * Body content of the Display-phase submission detail modal
  * (amd/src/programlist.js, backed by \mod_confprogram\external\get_submission_detail).
  *
- * Field values are passed through already formatted (see
- * \mod_confprogram\local\field_formatter::format_value()) but NOT html-escaped; the
- * template outputs them via an escaped {{ }} tag, so this class must never be handed
- * pre-escaped or raw-HTML content.
+ * Field values are HTML from \mod_confprogram\local\field_formatter::format_value_html():
+ * the abstract and long-text fields as <p> paragraphs, every other value escaped with s().
+ * The template prints them with a raw {{{ }}} tag, so this class must never be handed
+ * anything else.
  *
  * @package    mod_confprogram
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class submission_modal implements renderable, templatable {
-    /** @var array{label: string, value: string}[] The visible (showinmodal) fields, in order */
+    /** @var array{label: string, value: string}[] The visible (showinmodal) fields, in order; value is HTML */
     protected $fields;
 
     /** @var string The formatted schedule text, including the "not yet scheduled" fallback */
@@ -53,7 +53,7 @@ class submission_modal implements renderable, templatable {
     /**
      * Constructor.
      *
-     * @param array $fields The visible (showinmodal) fields, each ['label' => ..., 'value' => ...]
+     * @param array $fields The visible (showinmodal) fields, each ['label' => ..., 'value' => HTML]
      * @param string $scheduletext The formatted schedule text
      * @param string|null $trackpill Trusted HTML for the track pill, or null to omit it
      */

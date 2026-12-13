@@ -24,13 +24,15 @@
     * trackpill (string, only when hastrackpill is true) - TRUSTED HTML pre-built by
       field_formatter::get_track_pill_html(), rendered via a raw triple-mustache tag
       below; never pass free-text/user-controlled content through this key
+    * fields[].value (string) - TRUSTED HTML from field_formatter::format_value_html(): the
+      abstract and long-text fields as <p> paragraphs, every other value escaped by s()
 
     Example context (json):
     {
         "scheduletext": "Not yet scheduled",
         "hasfields": true,
         "fields": [
-            {"label": "Abstract", "value": "This talk is about..."}
+            {"label": "Abstract", "value": "<p>This talk is about...</p><p>It covers...</p>"}
         ],
         "hastrackpill": true,
         "trackpill": "<span class=\"mod_confprogram-track-pill\">Track A</span>"
@@ -45,7 +47,7 @@
     <dl class="row">
         {{#fields}}
         <dt class="col-sm-3">{{label}}</dt>
-        <dd class="col-sm-9 confprogram-field-value">{{value}}</dd>
+        <dd class="col-sm-9 confprogram-field-value">{{{value}}}</dd>
         {{/fields}}
     </dl>
     {{/hasfields}}

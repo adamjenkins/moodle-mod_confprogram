@@ -40,8 +40,9 @@
     color: var(--mds-text-muted, var(--bs-secondary-color, #6c757d));
 }
 
-.mod_confprogram-submission-modal .confprogram-field-value {
-    white-space: pre-wrap;
+.mod_confprogram-submission-modal .confprogram-field-value p:last-child,
+.mod_confprogram-list [role="cell"] p:last-child {
+    margin-bottom: 0;
 }
 
 /*

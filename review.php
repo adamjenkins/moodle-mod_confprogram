@@ -41,6 +41,7 @@ use mod_confprogram\local\identity;
 use mod_confprogram\local\reviewer_workload;
 use mod_confprogram\local\rounds;
 use mod_confprogram\local\self_select;
+use mod_confprogram\local\text;
 use mod_confprogram\table\sortable_table;
 use mod_confsubmissions\api as submissions_api;
 use mod_confsubmissions\local\limits;
@@ -545,7 +546,8 @@ if ($typename !== null) {
         . $typename);
 }
 
-echo html_writer::tag('div', format_text($submission->abstract, FORMAT_PLAIN), ['class' => 'mb-2']);
+// Paragraphs, not one div of <br> lines, so paragraph styles (a line-width limit) apply (owner, 2026-12-13).
+echo html_writer::div(text::paragraphs((string) $submission->abstract), 'mb-2');
 
 // The abstract's length, measured the way the submission form limits it
 // (\mod_confsubmissions\local\limits): half-width words for English/romaji, full-width
@@ -602,6 +604,16 @@ if ($canviewidentity) {
     foreach (submissions_api::get_fields($confsubmissionscm->instance) as $field) {
         $value = field_formatter::format_value(field_settings::OPTIONAL_FIELD_PREFIX . $field->id, $submission);
         if ($value === '') {
+            continue;
+        }
+        $fieldkey = field_settings::OPTIONAL_FIELD_PREFIX . $field->id;
+        if (field_formatter::is_multiline($fieldkey)) {
+            // Long text: its label on its own line, then the text as paragraphs.
+            echo html_writer::div(
+                html_writer::tag('p', html_writer::tag('strong', format_string($field->name) . ': '), ['class' => 'mb-1'])
+                    . text::paragraphs($value),
+                'mb-3'
+            );
             continue;
         }
         echo html_writer::tag('p', html_writer::tag('strong', format_string($field->name) . ': ') . s($value));

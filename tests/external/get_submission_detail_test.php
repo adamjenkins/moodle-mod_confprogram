@@ -190,4 +190,34 @@ final class get_submission_detail_test extends advanced_testcase {
         // The generic label/value row for 'track' must NOT also appear.
         $this->assertStringNotContainsString('>Track<', $result['html']);
     }
+
+    /**
+     * The detail window's abstract comes as real paragraphs (also shown by Conference scheduler's
+     * timetable modal, which uses this html as it is).
+     */
+    public function test_abstract_is_rendered_as_paragraphs(): void {
+        global $DB;
+        $this->resetAfterTest();
+
+        [$course, $cmid, $submissionid, $confprogramid] = $this->create_fixture('display');
+        $DB->set_field(
+            'confsubmissions_submission',
+            'abstract',
+            "First paragraph.\n\nSecond <i>one</i>\nwrapped.",
+            ['id' => $submissionid]
+        );
+        $decider = $this->getDataGenerator()->create_user();
+        api::record_decision($confprogramid, $submissionid, 'accept', 1, (int) $decider->id);
+        $this->setUser($this->getDataGenerator()->create_and_enrol($course, 'student'));
+
+        $result = \core_external\external_api::clean_returnvalue(
+            get_submission_detail::execute_returns(),
+            get_submission_detail::execute($cmid, $submissionid)
+        );
+
+        $this->assertStringContainsString(
+            '<p>First paragraph.</p><p>Second &lt;i&gt;one&lt;/i&gt;<br>wrapped.</p>',
+            $result['html']
+        );
+    }
 }

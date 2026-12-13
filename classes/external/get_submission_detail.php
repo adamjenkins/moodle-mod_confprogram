@@ -122,7 +122,9 @@ class get_submission_detail extends external_api {
 
         $fields = [];
         foreach ($modalfields as $fieldname) {
-            $value = field_formatter::format_value($fieldname, $submission);
+            // HTML: the abstract and long-text fields as <p> paragraphs, other values escaped
+            // (field_formatter::format_value_html()).
+            $value = field_formatter::format_value_html($fieldname, $submission);
             if ($value === '') {
                 continue;
             }
