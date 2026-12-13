@@ -383,4 +383,106 @@ final class notifier_test extends advanced_testcase {
             notifier::get_template($confprogramid, 'resubmit')['subject']
         );
     }
+
+    /**
+     * Sends one accept notification for a submission titled with characters HTML must escape, to a
+     * speaker whose name has them too, after storing $template (null: the default template).
+     *
+     * @param array|null $template subject, body and bodyformat to store, or null for none
+     * @return \stdClass The one message sent
+     */
+    private function send_accept_with(?array $template): \stdClass {
+        global $DB;
+
+        [, $confprogramid, $confsubmissionsid] = $this->create_confprogram('display');
+        $speaker = $this->getDataGenerator()->create_user(['firstname' => "D'Arcy & Sons", 'lastname' => 'Ltd']);
+        $submissionid = $this->create_submission_with_speaker($confsubmissionsid, $speaker);
+        $DB->set_field('confsubmissions_submission', 'title', 'Q&A: "Ready" or not', ['id' => $submissionid]);
+        if ($template !== null) {
+            $DB->insert_record('confprogram_notiftemplate', (object) ($template + [
+                'confprogram'  => $confprogramid,
+                'notiftype'    => 'accept',
+                'timecreated'  => time(),
+                'timemodified' => time(),
+            ]));
+        }
+
+        $sink = $this->redirectMessages();
+        api::record_decision($confprogramid, $submissionid, 'accept', 1, (int) $speaker->id);
+        $messages = $sink->get_messages_by_component_and_type('mod_confprogram', 'submissiondecision');
+        $this->assertCount(1, $messages);
+
+        return reset($messages);
+    }
+
+    /**
+     * The default (HTML) template reaches the email as HTML: its tags are real, and the speaker's
+     * name and the title are escaped exactly once in the body and left raw in the subject.
+     * Owner, 2026-12-13: "I saw p tags and div tags ... I did not see properly formatted and
+     * rendered content." FORMAT_HTML is the string '1', so an int compared with === never matched.
+     */
+    public function test_default_html_template_is_sent_as_html(): void {
+        $this->resetAfterTest();
+
+        $message = $this->send_accept_with(null);
+
+        $this->assertStringContainsString("<p>Hello D&#039;Arcy &amp; Sons Ltd,</p>", $message->fullmessagehtml);
+        $this->assertStringNotContainsString('&lt;p&gt;', $message->fullmessagehtml);
+        $this->assertStringContainsString('<strong>accepted</strong>', $message->fullmessagehtml);
+        $this->assertStringContainsString('Q&amp;A: &quot;Ready&quot; or not', $message->fullmessagehtml);
+        $this->assertStringNotContainsString('&amp;amp;', $message->fullmessagehtml);
+        $this->assertStringEndsWith('Q&A: "Ready" or not', $message->subject);
+        $this->assertStringNotContainsString('<p>', $message->fullmessage);
+    }
+
+    /**
+     * An organiser's own FORMAT_HTML template is sent as HTML, with the values escaped once.
+     */
+    public function test_stored_html_template_is_sent_as_html(): void {
+        $this->resetAfterTest();
+
+        $message = $this->send_accept_with([
+            'subject'    => 'Accepted: [[submissiontitle]]',
+            'body'       => '<p>Hello [[fullname]]</p><div>[[submissiontitle]]</div>',
+            'bodyformat' => FORMAT_HTML,
+        ]);
+
+        $this->assertSame(
+            '<p>Hello D&#039;Arcy &amp; Sons Ltd</p><div>Q&amp;A: &quot;Ready&quot; or not</div>',
+            $message->fullmessagehtml
+        );
+        $this->assertSame('Accepted: Q&A: "Ready" or not', $message->subject);
+    }
+
+    /**
+     * A FORMAT_PLAIN template stays text: anything that looks like a tag is shown, not rendered,
+     * and the values are escaped once.
+     */
+    public function test_plain_template_is_still_escaped(): void {
+        $this->resetAfterTest();
+
+        $message = $this->send_accept_with([
+            'subject'    => 'Accepted',
+            'body'       => "Hello [[fullname]] <p>\n[[submissiontitle]]",
+            'bodyformat' => FORMAT_PLAIN,
+        ]);
+
+        $this->assertSame(
+            "Hello D&#039;Arcy &amp; Sons Ltd &lt;p&gt;<br />\nQ&amp;A: &quot;Ready&quot; or not",
+            $message->fullmessagehtml
+        );
+    }
+
+    /**
+     * A template row whose body is blank falls back to the default body, which is HTML, so it is
+     * sent as HTML whatever format the blank row was saved with.
+     */
+    public function test_blank_body_falls_back_to_the_html_default(): void {
+        $this->resetAfterTest();
+
+        $message = $this->send_accept_with(['subject' => 'Accepted', 'body' => '', 'bodyformat' => FORMAT_PLAIN]);
+
+        $this->assertStringContainsString('<strong>accepted</strong>', $message->fullmessagehtml);
+        $this->assertStringNotContainsString('&lt;p&gt;', $message->fullmessagehtml);
+    }
 }

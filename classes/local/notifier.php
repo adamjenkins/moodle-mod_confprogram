@@ -86,10 +86,13 @@ class notifier {
         $default = self::default_template($decision);
 
         $subject = ($template && trim((string) $template->subject) !== '') ? $template->subject : $default['subject'];
-        $body = ($template && trim((string) $template->body) !== '') ? $template->body : $default['body'];
-        $bodyformat = $template->bodyformat ?? FORMAT_HTML;
+        $hasbody = $template && trim((string) $template->body) !== '';
+        $body = $hasbody ? $template->body : $default['body'];
+        // The default body is HTML (lang strings notifdefaultbody:*), so a blank saved body
+        // falls back to it as HTML whatever format the blank row was saved with.
+        $bodyformat = $hasbody ? (int) $template->bodyformat : (int) FORMAT_HTML;
 
-        return ['subject' => $subject, 'body' => $body, 'bodyformat' => (int) $bodyformat];
+        return ['subject' => $subject, 'body' => $body, 'bodyformat' => $bodyformat];
     }
 
     /**
@@ -181,7 +184,7 @@ class notifier {
             $speakerraw = $rawcontext + [
                 'fullname' => format_string(fullname($touser), true, ['escape' => false]),
             ];
-            $bodycontext = $template['bodyformat'] === FORMAT_HTML ? array_map('s', $speakerraw) : $speakerraw;
+            $bodycontext = self::is_html($template['bodyformat']) ? array_map('s', $speakerraw) : $speakerraw;
 
             self::send(
                 $touser,
@@ -193,6 +196,19 @@ class notifier {
         }
 
         return true;
+    }
+
+    /**
+     * Whether a stored text format is HTML. Moodle's FORMAT_* constants are strings
+     * (FORMAT_HTML is '1', lib/weblib.php) and the database returns the format as a string or,
+     * after a cast, an int, so a strict comparison with the constant never matches: every HTML
+     * body was escaped and the email showed its tags (owner, 2026-12-13).
+     *
+     * @param int|string $format The stored format
+     * @return bool
+     */
+    private static function is_html(int|string $format): bool {
+        return (int) $format === (int) FORMAT_HTML;
     }
 
     /**
@@ -209,7 +225,7 @@ class notifier {
      * @return void
      */
     private static function send(\stdClass $touser, string $subject, string $body, int $bodyformat, int $courseid): void {
-        $bodyhtml = $bodyformat === FORMAT_HTML ? $body : nl2br(s($body));
+        $bodyhtml = self::is_html($bodyformat) ? $body : nl2br(s($body));
 
         $message = new \core\message\message();
         $message->component = 'mod_confprogram';
