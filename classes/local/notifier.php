@@ -141,11 +141,14 @@ class notifier {
 
         $template = self::get_template($confprogramid, $decision);
         $course = get_course((int) $confprogram->course);
+        $cm = get_coursemodule_from_instance('confprogram', $confprogramid, (int) $confprogram->course);
+        $context = $cm ? \context_module::instance($cm->id) : \context_course::instance((int) $confprogram->course);
 
         // Raw (filtered but unescaped) values: the plain-text subject and a
         // FORMAT_PLAIN body are escaped exactly once at their own output boundary
-        // (send() wraps a plain body in s()); only a FORMAT_HTML body -- sent
-        // verbatim as fullmessagehtml -- gets pre-escaped values. Substituting
+        // (send() wraps a plain body in s()); every other body (HTML, Moodle
+        // auto-format, Markdown), turned into HTML by format_text(), gets
+        // pre-escaped values. Substituting
         // escaped values everywhere put literal entities ("D&#39;Arcy") in
         // subjects (FABLE.md review, 2026-07-09).
         $rawcontext = [
@@ -163,7 +166,6 @@ class notifier {
             // reviewer feedback and resubmits -- only meaningful (and only
             // accessible, see that page's own phase check) while this decision's
             // immediate send is actually happening, i.e. during Review phase.
-            $cm = get_coursemodule_from_instance('confprogram', $confprogramid);
             if ($cm) {
                 $rawcontext['feedbackurl'] = (new \moodle_url('/mod/confprogram/feedback.php', [
                     'id'           => $cm->id,
@@ -184,14 +186,15 @@ class notifier {
             $speakerraw = $rawcontext + [
                 'fullname' => format_string(fullname($touser), true, ['escape' => false]),
             ];
-            $bodycontext = self::is_html($template['bodyformat']) ? array_map('s', $speakerraw) : $speakerraw;
+            $bodycontext = self::is_plain($template['bodyformat']) ? $speakerraw : array_map('s', $speakerraw);
 
             self::send(
                 $touser,
                 self::render($template['subject'], $speakerraw),
                 self::render($template['body'], $bodycontext),
                 $template['bodyformat'],
-                (int) $confprogram->course
+                (int) $confprogram->course,
+                $context
             );
         }
 
@@ -199,16 +202,18 @@ class notifier {
     }
 
     /**
-     * Whether a stored text format is HTML. Moodle's FORMAT_* constants are strings
-     * (FORMAT_HTML is '1', lib/weblib.php) and the database returns the format as a string or,
-     * after a cast, an int, so a strict comparison with the constant never matches: every HTML
-     * body was escaped and the email showed its tags (owner, 2026-12-13).
+     * Whether a stored text format is plain text, the only format whose body is escaped as a
+     * whole; HTML, Moodle auto-format and Markdown bodies are turned into HTML. Moodle's
+     * FORMAT_* constants are strings (FORMAT_HTML is '1', lib/weblib.php) and the database
+     * returns the format as a string or, after a cast, an int, so a strict comparison with the
+     * constant never matched: every HTML body was escaped and the email showed its tags
+     * (owner, 2026-12-13).
      *
      * @param int|string $format The stored format
      * @return bool
      */
-    private static function is_html(int|string $format): bool {
-        return (int) $format === (int) FORMAT_HTML;
+    private static function is_plain(int|string $format): bool {
+        return (int) $format === (int) FORMAT_PLAIN;
     }
 
     /**
@@ -220,12 +225,23 @@ class notifier {
      *        trimmed-down one from e.g. get_role_users() -- message_send() needs it)
      * @param string $subject Already placeholder-rendered
      * @param string $body Already placeholder-rendered
-     * @param int $bodyformat FORMAT_HTML or FORMAT_PLAIN
+     * @param int $bodyformat The body's FORMAT_* (plain text is escaped; every other format is
+     *        turned into HTML by format_text())
      * @param int $courseid The course id, used to build the contexturl
+     * @param \context $context The activity's context, for format_text()'s filters and cleaning
      * @return void
      */
-    private static function send(\stdClass $touser, string $subject, string $body, int $bodyformat, int $courseid): void {
-        $bodyhtml = self::is_html($bodyformat) ? $body : nl2br(s($body));
+    private static function send(
+        \stdClass $touser,
+        string $subject,
+        string $body,
+        int $bodyformat,
+        int $courseid,
+        \context $context
+    ): void {
+        $bodyhtml = self::is_plain($bodyformat)
+            ? nl2br(s($body))
+            : format_text($body, $bodyformat, ['context' => $context]);
 
         $message = new \core\message\message();
         $message->component = 'mod_confprogram';

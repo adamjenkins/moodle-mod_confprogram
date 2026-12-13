@@ -426,10 +426,12 @@ final class notifier_test extends advanced_testcase {
 
         $message = $this->send_accept_with(null);
 
-        $this->assertStringContainsString("<p>Hello D&#039;Arcy &amp; Sons Ltd,</p>", $message->fullmessagehtml);
+        // Format_text()'s HTML Purifier writes ' and " as themselves in text, which is still escaped
+        // once; & stays &amp;.
+        $this->assertStringContainsString("<p>Hello D'Arcy &amp; Sons Ltd,</p>", $message->fullmessagehtml);
         $this->assertStringNotContainsString('&lt;p&gt;', $message->fullmessagehtml);
         $this->assertStringContainsString('<strong>accepted</strong>', $message->fullmessagehtml);
-        $this->assertStringContainsString('Q&amp;A: &quot;Ready&quot; or not', $message->fullmessagehtml);
+        $this->assertStringContainsString('Q&amp;A: "Ready" or not', $message->fullmessagehtml);
         $this->assertStringNotContainsString('&amp;amp;', $message->fullmessagehtml);
         $this->assertStringEndsWith('Q&A: "Ready" or not', $message->subject);
         $this->assertStringNotContainsString('<p>', $message->fullmessage);
@@ -448,7 +450,7 @@ final class notifier_test extends advanced_testcase {
         ]);
 
         $this->assertSame(
-            '<p>Hello D&#039;Arcy &amp; Sons Ltd</p><div>Q&amp;A: &quot;Ready&quot; or not</div>',
+            '<p>Hello D\'Arcy &amp; Sons Ltd</p><div>Q&amp;A: "Ready" or not</div>',
             $message->fullmessagehtml
         );
         $this->assertSame('Accepted: Q&A: "Ready" or not', $message->subject);
@@ -484,5 +486,40 @@ final class notifier_test extends advanced_testcase {
 
         $this->assertStringContainsString('<strong>accepted</strong>', $message->fullmessagehtml);
         $this->assertStringNotContainsString('&lt;p&gt;', $message->fullmessagehtml);
+    }
+
+    /**
+     * A body saved in the Moodle auto-format (or Markdown) is turned into HTML too, not escaped:
+     * only a plain-text body shows its tags as text.
+     */
+    public function test_moodle_format_template_is_sent_as_html(): void {
+        $this->resetAfterTest();
+
+        $message = $this->send_accept_with([
+            'subject'    => 'Accepted',
+            'body'       => '<p>Hello [[fullname]]</p>',
+            'bodyformat' => FORMAT_MOODLE,
+        ]);
+
+        $this->assertStringContainsString("<p>Hello D'Arcy &amp; Sons Ltd</p>", $message->fullmessagehtml);
+        $this->assertStringNotContainsString('&lt;p&gt;', $message->fullmessagehtml);
+        $this->assertStringNotContainsString('&amp;amp;', $message->fullmessagehtml);
+    }
+
+    /**
+     * A Markdown body is rendered to HTML, with the values escaped once.
+     */
+    public function test_markdown_template_is_sent_as_html(): void {
+        $this->resetAfterTest();
+
+        $message = $this->send_accept_with([
+            'subject'    => 'Accepted',
+            'body'       => "Hello **[[fullname]]**",
+            'bodyformat' => FORMAT_MARKDOWN,
+        ]);
+
+        $this->assertStringContainsString("<strong>D'Arcy &amp; Sons Ltd</strong>", $message->fullmessagehtml);
+        $this->assertStringNotContainsString('&amp;amp;', $message->fullmessagehtml);
+        $this->assertStringNotContainsString('**', $message->fullmessagehtml);
     }
 }
