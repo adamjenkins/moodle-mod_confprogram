@@ -1,5 +1,28 @@
 # Changelog
 
+## [Unreleased]
+
+No database change.
+
+### Fixed
+
+- Decision notification emails show formatted text, not HTML tags (owner, 2026-12-13: "I saw p
+  tags and div tags ... I did not see properly formatted and rendered content"). The default
+  templates and templates saved as HTML were escaped, because the text format was compared as a
+  number with Moodle's `FORMAT_HTML`, which is a string. Now only a template saved as plain text
+  is escaped, with its line breaks kept. Templates in HTML, Moodle auto-format or Markdown are
+  rendered with `format_text()` in the activity's context. The speaker's name and the
+  submission title in them are escaped once.
+- A template saved with an empty body falls back to the default text as HTML, whatever format
+  the empty template was saved in.
+- Abstracts and long-text (textarea) submission fields show as real paragraphs, each in its own
+  `<p>`, with single line breaks kept (owner, 2026-12-13). Before, each was one block with no
+  paragraphs: a `<div>` of `<br>` lines on the review page, a plain `<div>` in the Display-phase
+  list, and a `<dd>` in the submission detail window. So paragraph styles, such as an
+  accessibility tool's line-width limit on the page, had no effect on them. The detail window
+  is also shown by Conference scheduler's timetable, so it gets the paragraphs there too. The
+  text is still escaped, so typed HTML shows as text.
+
 ## [0.1.8] - 2026-12-06
 
 Sortable tables, plus fixes from the release preflight audit of 0.1.7
