@@ -44,6 +44,7 @@
 require_once('../../config.php');
 require_once($CFG->dirroot . '/mod/confprogram/lib.php');
 
+use mod_confprogram\api;
 use mod_confprogram\local\decision_report;
 use mod_confprogram\local\field_formatter;
 use mod_confprogram\local\identity;
@@ -184,7 +185,9 @@ echo $OUTPUT->heading(get_string('decisionreport', 'mod_confprogram'), $PAGE->ac
 // Independent of any track/status filter below -- this is a call to action
 // to go do a DIFFERENT task on assign.php, so it must reflect the true,
 // unfiltered set, not whatever the table below currently happens to show.
-$allsubmissions = submissions_api::get_submissions_for_instance($confsubmissionscm->instance);
+// Withdrawn submissions are out of circulation: never listed, counted or decided here
+// (owner, 2026-12-14); decision_report refuses them on the server as well.
+$allsubmissions = api::without_withdrawn(submissions_api::get_submissions_for_instance($confsubmissionscm->instance));
 foreach ($unvettedids as $uid) {
     unset($allsubmissions[$uid]);
 }
@@ -233,7 +236,7 @@ $filters = [];
 if ($filtertrack) {
     $filters['trackid'] = $filtertrack;
 }
-$submissions = submissions_api::get_submissions_for_instance($confsubmissionscm->instance, $filters);
+$submissions = api::without_withdrawn(submissions_api::get_submissions_for_instance($confsubmissionscm->instance, $filters));
 foreach ($unvettedids as $uid) {
     unset($submissions[$uid]);
 }

@@ -41,6 +41,62 @@ use mod_confsubmissions\api as submissions_api;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class api {
+    /** @var string mod_confsubmissions' status for a submission its speaker withdrew */
+    public const STATUS_WITHDRAWN = 'withdrawn';
+
+    /**
+     * Whether a submission was withdrawn by its speaker (mod_confsubmissions sets
+     * confsubmissions_submission.status to 'withdrawn'). A withdrawn submission is out of
+     * circulation here: no review, no reviewer, no decision and no place in the review lists
+     * (owner, 2026-12-14: "If they're withdrawn, they're withdrawn. They're out."). Its reviews
+     * and decisions are kept.
+     *
+     * @param \stdClass $submission A confsubmissions_submission record
+     * @return bool
+     */
+    public static function is_withdrawn(\stdClass $submission): bool {
+        return $submission->status === self::STATUS_WITHDRAWN;
+    }
+
+    /**
+     * The submissions that are not withdrawn, keys kept.
+     *
+     * @param \stdClass[] $submissions confsubmissions_submission records
+     * @return \stdClass[]
+     */
+    public static function without_withdrawn(array $submissions): array {
+        return array_filter($submissions, static fn(\stdClass $s): bool => !self::is_withdrawn($s));
+    }
+
+    /**
+     * The ids among these that belong to withdrawn submissions.
+     *
+     * @param int[] $submissionids confsubmissions_submission ids
+     * @return int[]
+     */
+    private static function withdrawn_ids(array $submissionids): array {
+        $withdrawn = [];
+        foreach (submissions_api::get_submissions($submissionids) as $submission) {
+            if (self::is_withdrawn($submission)) {
+                $withdrawn[] = (int) $submission->id;
+            }
+        }
+        return $withdrawn;
+    }
+
+    /**
+     * Refuses a withdrawn submission.
+     *
+     * @param int $submissionid The confsubmissions_submission id
+     * @return void
+     * @throws \moodle_exception error:submissionwithdrawn when it is withdrawn
+     */
+    public static function require_not_withdrawn(int $submissionid): void {
+        $submission = submissions_api::get_submission($submissionid);
+        if ($submission && self::is_withdrawn($submission)) {
+            throw new \moodle_exception('error:submissionwithdrawn', 'mod_confprogram');
+        }
+    }
     /**
      * Returns the current phase ('review' or 'display') of the confprogram
      * instance identified by a course-module id.
@@ -378,6 +434,8 @@ class api {
         }
 
         $submissionids = array_values(array_unique(array_map('intval', $submissionids)));
+        // A withdrawn submission leaves every reviewer's queue; its assignment rows are kept.
+        $submissionids = array_values(array_diff($submissionids, self::withdrawn_ids($submissionids)));
         if ($includepresenting || !$submissionids) {
             return $submissionids;
         }
@@ -400,6 +458,7 @@ class api {
      * @param bool $selfselected Whether the reviewer chose it themselves (self-select)
      * @return int The confprogram_assignment id
      * @throws \moodle_exception error:reviewerispresenter when the reviewer presents on it
+     * @throws \moodle_exception error:submissionwithdrawn when the submission is withdrawn
      */
     public static function assign_reviewer(
         int $confprogramid,
@@ -409,6 +468,7 @@ class api {
     ): int {
         global $DB;
 
+        self::require_not_withdrawn($submissionid);
         if (conflict::is_presenter($reviewerid, $submissionid)) {
             throw new \moodle_exception('error:reviewerispresenter', 'mod_confprogram');
         }
@@ -441,9 +501,12 @@ class api {
      * @param int $submissionid The mod_confsubmissions confsubmissions_submission id
      * @param int $groupid The course group id
      * @return int The confprogram_assignment id
+     * @throws \moodle_exception error:submissionwithdrawn when the submission is withdrawn
      */
     public static function assign_reviewer_group(int $confprogramid, int $submissionid, int $groupid): int {
         global $DB;
+
+        self::require_not_withdrawn($submissionid);
 
         $existing = $DB->get_field('confprogram_assignment', 'id', [
             'confprogram'     => $confprogramid,
@@ -845,10 +908,14 @@ class api {
     public static function get_pending_decisions(int $confprogramid): array {
         global $DB;
 
-        return $DB->get_records_select(
-            'confprogram_decision',
-            'confprogram = ? AND notifiedtime = 0 AND superseded = 0',
-            [$confprogramid]
+        // A decision on a submission since withdrawn is kept but never sent: the speaker who
+        // withdrew is not told they were accepted (owner, 2026-12-14).
+        return $DB->get_records_sql(
+            "SELECT d.*
+               FROM {confprogram_decision} d
+               JOIN {confsubmissions_submission} s ON s.id = d.submissionid
+              WHERE d.confprogram = ? AND d.notifiedtime = 0 AND d.superseded = 0 AND s.status <> ?",
+            [$confprogramid, self::STATUS_WITHDRAWN]
         );
     }
 

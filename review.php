@@ -136,6 +136,10 @@ if (!$submissionid) {
         if (!$submission || (int) $submission->confsubmissions !== (int) $confsubmissionscm->instance) {
             continue;
         }
+        // Withdrawn: out of the queue (api::get_assigned_submission_ids_for_user() leaves it out too).
+        if (api::is_withdrawn($submission)) {
+            continue;
+        }
         $round = rounds::get_current_round((int) $confprogram->id, $sid);
         $review = api::get_review((int) $confprogram->id, $sid, (int) $USER->id, $round);
         // A gradinginstanceid of 0 means only a placeholder row exists (the reviewer opened
@@ -371,6 +375,12 @@ if (in_array($submissionid, $unvettedids, true)) {
     echo $OUTPUT->notification(get_string('error:unvetted', 'mod_confprogram'), 'error');
     echo $OUTPUT->footer();
     exit;
+}
+
+// A withdrawn submission is not reviewed, though the reviewer was assigned before it was
+// withdrawn (owner, 2026-12-14). After the assignment check, like the unvetted one above.
+if (api::is_withdrawn($submission)) {
+    throw new \moodle_exception('error:submissionwithdrawn', 'mod_confprogram');
 }
 
 $round = rounds::get_current_round((int) $confprogram->id, $submissionid);

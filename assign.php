@@ -75,10 +75,14 @@ $confsubmissionscm = get_coursemodule_from_id('confsubmissions', $confprogram->c
 // Returns the submission only if it belongs to the mod_confsubmissions instance this
 // confprogram vets, else null. mod_confsubmissions\api::get_submission() looks up by a
 // bare global id with no instance scoping, so every caller here must re-check this
-// before trusting or acting on a submissionid taken from a request param.
+// before trusting or acting on a submissionid taken from a request param. A withdrawn
+// submission is null too: it takes no reviewers (owner, 2026-12-14).
 $getownsubmission = function (int $submissionid) use ($confsubmissionscm): ?\stdClass {
     $submission = submissions_api::get_submission($submissionid);
     if (!$submission || (int) $submission->confsubmissions !== (int) $confsubmissionscm->instance) {
+        return null;
+    }
+    if (api::is_withdrawn($submission)) {
         return null;
     }
     return $submission;
@@ -175,7 +179,7 @@ if ($focus) {
 } else if ($resubmitted) {
     echo $OUTPUT->notification(get_string('resubmittedbanner', 'mod_confprogram'), 'info');
     echo html_writer::tag('p', html_writer::link($pageurl, get_string('backtoall', 'mod_confprogram')));
-    $submissions = submissions_api::get_submissions_for_instance($confsubmissionscm->instance);
+    $submissions = api::without_withdrawn(submissions_api::get_submissions_for_instance($confsubmissionscm->instance));
     foreach ($unvettedids as $uid) {
         unset($submissions[$uid]);
     }
@@ -199,7 +203,7 @@ if ($focus) {
         $filters['trackid'] = $filtertrack;
     }
     // TODO: consider pagination once submission volumes get large.
-    $submissions = submissions_api::get_submissions_for_instance($confsubmissionscm->instance, $filters);
+    $submissions = api::without_withdrawn(submissions_api::get_submissions_for_instance($confsubmissionscm->instance, $filters));
     foreach ($unvettedids as $uid) {
         unset($submissions[$uid]);
     }

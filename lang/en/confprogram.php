@@ -104,6 +104,7 @@ $string['error:reviewcapreached'] = 'You have reached your maximum number of rev
 $string['error:reviewerispresenter'] = 'This reviewer is listed as a presenter or co-author on this submission, so cannot review it.';
 $string['error:reviewersneeded'] = 'Enter at least 1.';
 $string['error:submissionnotavailable'] = 'This submission is not available.';
+$string['error:submissionwithdrawn'] = 'This submission has been withdrawn by its speaker, so it cannot be reviewed, assigned or decided.';
 $string['error:toomanytexts'] = 'Too many texts were sent at once.';
 $string['error:unvetted'] = 'This submission has been flagged as unvetted and is exempt from review.';
 $string['favourite'] = 'Favourite';

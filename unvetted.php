@@ -54,10 +54,14 @@ $PAGE->set_context($context);
 $confsubmissionscm = get_coursemodule_from_id('confsubmissions', $confprogram->confsubmissionscmid, 0, false, MUST_EXIST);
 
 // Returns the submission only if it belongs to the mod_confsubmissions instance this
-// confprogram vets, else null.
+// confprogram vets, else null. A withdrawn submission is null too: it is out of
+// circulation (owner, 2026-12-14).
 $getownsubmission = function (int $submissionid) use ($confsubmissionscm): ?\stdClass {
     $submission = submissions_api::get_submission($submissionid);
     if (!$submission || (int) $submission->confsubmissions !== (int) $confsubmissionscm->instance) {
+        return null;
+    }
+    if (api::is_withdrawn($submission)) {
         return null;
     }
     return $submission;
@@ -93,7 +97,7 @@ echo $OUTPUT->header();
 echo $OUTPUT->heading(get_string('unvettedsubmissions', 'mod_confprogram'), $PAGE->activityheader->get_heading_level());
 echo html_writer::tag('p', get_string('unvettedsubmissions_help', 'mod_confprogram'));
 
-$submissions = submissions_api::get_submissions_for_instance($confsubmissionscm->instance);
+$submissions = api::without_withdrawn(submissions_api::get_submissions_for_instance($confsubmissionscm->instance));
 
 $unvettedids = array_map('intval', array_column(
     $DB->get_records('confprogram_unvetted', ['confprogram' => $confprogram->id], '', 'id, submissionid'),

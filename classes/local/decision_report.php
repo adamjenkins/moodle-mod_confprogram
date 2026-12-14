@@ -418,6 +418,10 @@ final class decision_report {
             if (!$submission || (int) $submission->confsubmissions !== $confsubmissionsinstanceid) {
                 continue;
             }
+            // Withdrawn: out of circulation, never decided (owner, 2026-12-14).
+            if (api::is_withdrawn($submission)) {
+                continue;
+            }
             $targets[$submissionid] = (object) [
                 'submission'     => $submission,
                 'latestdecision' => rounds::get_latest_decision($confprogramid, $submissionid),
@@ -432,8 +436,8 @@ final class decision_report {
      * handler. Unvetted submissions are refused: since the MoodleMoot Japan 2027 spec
      * (owner, 2026-12-05) they are accepted automatically and never appear in the decision
      * report (see api::is_accepted()), so there is no decision to make. (From 0.1.4 until
-     * then an organiser recorded their Accept here.) Instance membership is still
-     * re-verified, so a crafted id from another course is refused.
+     * then an organiser recorded their Accept here.) A withdrawn submission is refused too.
+     * Instance membership is still re-verified, so a crafted id from another course is refused.
      *
      * @param int $confprogramid The confprogram instance id
      * @param int $confsubmissionsinstanceid The confsubmissions instance this confprogram vets
@@ -460,6 +464,11 @@ final class decision_report {
 
         $submission = submissions_api::get_submission($submissionid);
         if (!$submission || (int) $submission->confsubmissions !== $confsubmissionsinstanceid) {
+            return false;
+        }
+        // Withdrawn: out of circulation, never decided, even from a crafted request (owner,
+        // 2026-12-14).
+        if (api::is_withdrawn($submission)) {
             return false;
         }
 

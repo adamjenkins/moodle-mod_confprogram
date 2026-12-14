@@ -6,6 +6,21 @@ No database change.
 
 ### Fixed
 
+- A withdrawn submission is out of circulation (owner's report, 2026-12-14: "I see the option
+  to actually make a decision on submissions that have been withdrawn ... If they're
+  withdrawn, they're withdrawn. They're out."). A submission is withdrawn when Conference
+  submissions sets its status to `withdrawn`. Such a submission:
+  - is not listed in the Decision report, so it is in none of its filters, counts, "Select
+    all over" or bulk decisions;
+  - cannot be given a decision: the single and bulk decision handlers refuse it on the server;
+  - is not listed on Assign reviewers (by track or among resubmissions) or on Unvetted
+    submissions, and takes no reviewer or reviewer group;
+  - leaves every reviewer's queue, and the review form refuses it;
+  - gets no decision notification: a decision recorded before the withdrawal is kept but
+    is no longer pending.
+
+  Its reviews and decisions are kept. The Display-phase list still shows an accepted
+  submission that was later withdrawn, greyed out with a "Withdrawn" badge, as before.
 - Decision notification emails show formatted text, not HTML tags (owner, 2026-12-13: "I saw p
   tags and div tags ... I did not see properly formatted and rendered content"). The default
   templates and templates saved as HTML were escaped, because the text format was compared as a
