@@ -1,31 +1,26 @@
 # Changes
 
-## v0.1.8
+## v0.1.9
 
-Sortable tables, sentence-case names and fixes from a pre-submission audit of 0.1.7. No
-database change.
+Fixes after 0.1.8. No database change.
 
-- Every list sorts from its column headers, ascending and descending, and each user's choice is
-  kept: the decision report, the review queue (pending, completed and self-select lists, each on
-  its own), Assign reviewers, Unvetted submissions, Pending notifications and the activity index.
-- Decision report:
-  - Average sorts highest first on its first click, ties go to the title, and submissions with no
-    review come last, so the organiser can decide from the top down to the borderline. Passing
-    grade, "Select all over" and Apply to selected work on the sorted rows.
-  - Every column except the checkbox and Title can be hidden and shown again from its header.
-  - Every cell wraps, and each criterion scored zero has its own badge, so the whole table, the
-    per-row decision included, fits a 1400 px window. Phones still scroll it.
-  - Track is left out when one track is chosen in the Track filter, which names it at the top of
-    the page, and Latest decision when the filter is "Not yet decided". Assign reviewers leaves
-    out Track the same way.
-- The plugin is named in sentence case: "Conference program" (was "Conference Program").
-- Markup uses Bootstrap 5 classes only; the old Bootstrap 4 names styled nothing on Moodle 5.2
-  and 5.3.
-- Privacy: the tables' saved sort and hidden columns are declared and exported, and uninstalling
-  the plugin removes them.
-- Screen readers read a title with an ampersand correctly in the row controls' labels (it was
-  escaped twice).
-- Tests: PHPUnit sort tests for every table, the score-sort bulk path, and the fixes above;
-  Behat scenarios for sorting and hiding a decision report column and sorting the review queue.
+- Withdrawn submissions are out of circulation. Once a speaker withdraws a submission in
+  Conference submissions:
+  - it leaves the Decision report (its filters, counts, "Select all over" and bulk decisions),
+    Assign reviewers, Unvetted submissions and every reviewer's queue;
+  - it cannot be reviewed, given a reviewer or reviewer group, or decided, even by a crafted
+    request;
+  - a decision recorded before the withdrawal is no longer sent to the speaker.
 
-See `changelog.md` for the full development history.
+  Its reviews and decisions are kept. The Display-phase list still shows an accepted
+  submission that was later withdrawn, greyed out with a "Withdrawn" badge.
+- Decision notification emails show formatted text, not HTML tags. Templates in HTML, Moodle
+  auto-format or Markdown are rendered as HTML in the activity's context. A template saved as
+  plain text is sent as plain text with its line breaks. A template with an empty body falls
+  back to the default text.
+- Abstracts and long-text submission fields show as real paragraphs, each in its own `<p>`, on
+  the review page, in the Display-phase list and in the submission detail window (also used by
+  Conference scheduler's timetable). Paragraph styles, such as an accessibility line-width
+  setting, now apply to them. Typed HTML is still shown as text.
+- Releases are published to the Moodle Plugins directory from the repository's version tags.
+- Tests: PHPUnit tests for each fix, each seen failing on the unfixed code first.

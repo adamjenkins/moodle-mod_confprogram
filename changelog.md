@@ -2,7 +2,17 @@
 
 ## [Unreleased]
 
-No database change.
+## [0.1.9] - 2026-12-16
+
+Fixes reported by the owner after 0.1.8, and the Moodle Marketplace release workflow. No
+database change. No GitHub issue or pull request was filed against this release, so no
+reporter credit applies.
+
+### Added
+
+- `.github/workflows/moodle-release.yml`: pushing a `v*` tag publishes the release to the Moodle
+  Plugins directory (the plugin was approved there on 2026-12-16). It needs the repository secret
+  `MOODLE_MARKETPLACE_TOKEN`.
 
 ### Fixed
 
