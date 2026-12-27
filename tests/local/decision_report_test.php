@@ -235,6 +235,39 @@ final class decision_report_test extends advanced_testcase {
     }
 
     /**
+     * At least so many completed reviews in the current round: reviews of an earlier round
+     * do not count, 0 filters nothing, and a number nobody reaches leaves an empty list.
+     */
+    public function test_filter_by_min_reviews(): void {
+        $this->resetAfterTest();
+
+        [$confprogramid, $confsubmissionsid] = $this->create_confprogram();
+        $submissions = [];
+        foreach ([0, 1, 2] as $count) {
+            $submission = $this->create_submission($confsubmissionsid);
+            $submissions[$submission->id] = $submission;
+            for ($i = 0; $i < $count; $i++) {
+                $reviewer = $this->getDataGenerator()->create_user();
+                api::upsert_review($confprogramid, (int) $submission->id, (int) $reviewer->id, 1, 1, 90.0);
+            }
+        }
+        [$none, $one, $two] = array_keys($submissions);
+        $ids = static fn(int $min): array => array_keys(decision_report::filter_by_min_reviews(
+            decision_report::decorate_submissions($confprogramid, $submissions),
+            $min
+        ));
+
+        $this->assertSame([$none, $one, $two], $ids(0));
+        $this->assertSame([$one, $two], $ids(1));
+        $this->assertSame([$two], $ids(2));
+        $this->assertSame([], $ids(3));
+
+        // Sent back for a new round: its two reviews belong to the old one.
+        api::record_decision($confprogramid, $two, 'resubmit', 1, (int) $reviewer->id);
+        $this->assertSame([$one], $ids(1));
+    }
+
+    /**
      * filter_resubmitted() keeps only submissions whose latest decision is
      * 'resubmit', operating on raw (non-decorated) submissions.
      */
@@ -705,6 +738,7 @@ final class decision_report_test extends advanced_testcase {
             'track'    => 'Development',
             'round'    => 2,
             'average'  => null,
+            'reviews'  => 0,
             'decision' => decision_report::DECISION_SORT_ORDER['waitlist'],
         ], $keys);
     }

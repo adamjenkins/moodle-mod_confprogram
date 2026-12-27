@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added
+
+- Decision report: a filter for the number of completed reviews (*Reviews, at least*). Used before *Select all over* a
+  passing grade, it keeps a submission with a single high score from being accepted on that score alone.
+- The *Reviews* column sorts by the number of reviews, most first on the first click.
+
+### Fixed
+
+- The Decision report keeps its track and decision status filters after a decision is saved, one at a time or in bulk.
+  The form did not send them, so the report went back to all tracks and *Not yet decided*.
+
 ## [0.1.9] - 2026-12-16
 
 Fixes reported by the owner after 0.1.8, and the Moodle Marketplace release workflow. No

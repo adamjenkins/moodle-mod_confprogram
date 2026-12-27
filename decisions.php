@@ -54,6 +54,8 @@ $id = required_param('id', PARAM_INT);
 $filtertrack = optional_param('trackid', '', PARAM_INT);
 // Opens on "Not yet decided"; "all" lifts the filter.
 $filterstatus = optional_param('decisionstatus', 'none', PARAM_ALPHA);
+// Only submissions with at least this many completed reviews; 0 or empty lifts the filter.
+$filterreviews = max(0, optional_param('minreviews', 0, PARAM_INT));
 
 [$course, $cm] = get_course_and_cm_from_cmid($id, 'confprogram');
 $confprogram = $DB->get_record('confprogram', ['id' => $cm->instance], '*', MUST_EXIST);
@@ -79,6 +81,9 @@ if ($filtertrack !== '') {
     $returnurlparams['trackid'] = $filtertrack;
 }
 $returnurlparams['decisionstatus'] = $filterstatus;
+if ($filterreviews) {
+    $returnurlparams['minreviews'] = $filterreviews;
+}
 $decisionsreturnurl = new moodle_url('/mod/confprogram/decisions.php', $returnurlparams);
 
 // Review-phase-only screen: block state-changing actions here too, not just rendering.
@@ -125,11 +130,13 @@ if (data_submitted()) {
             }
             echo $OUTPUT->header();
             echo $OUTPUT->heading(get_string('applybulkdecision', 'mod_confprogram'), $PAGE->activityheader->get_heading_level());
-            $hidden = ['id' => $cm->id, 'decisionstatus' => $filterstatus];
-            if ($filtertrack !== '') {
-                $hidden['trackid'] = $filtertrack;
-            }
-            echo decision_report::render_bulk_confirmation($targets, $bulkdecision, $pageurl, $hidden, $decisionsreturnurl);
+            echo decision_report::render_bulk_confirmation(
+                $targets,
+                $bulkdecision,
+                $pageurl,
+                $returnurlparams,
+                $decisionsreturnurl
+            );
             echo $OUTPUT->footer();
             exit;
         }
@@ -201,7 +208,7 @@ if ($resubmitted) {
     ));
 }
 
-// Plain GET filter form: track + decision status. No JS required, matches
+// Plain GET filter form: track + decision status + number of reviews. No JS required, matches
 // assign.php's existing track-filter pattern.
 echo html_writer::start_tag('form', [
     'method' => 'get',
@@ -229,6 +236,21 @@ $statusfilteroptions = [
 echo html_writer::label(get_string('decisionstatus', 'mod_confprogram'), 'menudecisionstatus', false, ['class' => 'me-1']);
 echo html_writer::select($statusfilteroptions, 'decisionstatus', $filterstatus, null, ['class' => 'me-3']);
 
+// With the passing grade below, this keeps a submission with one high score from passing on
+// that score alone (owner, 2026-12-27).
+echo html_writer::label(get_string('minreviews', 'mod_confprogram'), 'mod_confprogram-minreviews', false, ['class' => 'me-1']);
+echo html_writer::empty_tag('input', [
+    'type'  => 'number',
+    'id'    => 'mod_confprogram-minreviews',
+    'name'  => 'minreviews',
+    'value' => $filterreviews ?: '',
+    'min'   => 0,
+    'step'  => 1,
+    'class' => 'form-control',
+    'style' => 'width: 5em',
+]);
+echo html_writer::span($OUTPUT->help_icon('minreviews', 'mod_confprogram'), 'me-3');
+
 echo html_writer::empty_tag('input', ['type' => 'submit', 'value' => get_string('filter'), 'class' => 'btn btn-secondary']);
 echo html_writer::end_tag('form');
 
@@ -243,6 +265,7 @@ foreach ($unvettedids as $uid) {
 
 $decorated = decision_report::decorate_submissions((int) $confprogram->id, $submissions);
 $decorated = decision_report::filter_by_decision_status($decorated, $filterstatus);
+$decorated = decision_report::filter_by_min_reviews($decorated, $filterreviews);
 
 if (!$decorated) {
     echo $OUTPUT->notification(get_string('nosubmissionsfound', 'mod_confsubmissions'), 'info');
@@ -345,8 +368,10 @@ if ($decorated) {
         'action' => $pageurl->out_omit_querystring(),
         'id'     => 'mod_confprogram-decisions-form',
     ]);
-    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'id', 'value' => $cm->id]);
-    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
+    // The filters go along, so that the report comes back filtered as it was.
+    foreach ($returnurlparams + ['sesskey' => sesskey()] as $name => $value) {
+        echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => $name, 'value' => $value]);
+    }
 
     echo html_writer::start_tag('div', ['class' => 'mod_confprogram-bulk-toolbar d-flex flex-wrap align-items-center gap-2 mb-3']);
     // Passing grade + "Select all over": ticks every row whose average reviewer score
@@ -418,10 +443,10 @@ if ($decorated) {
         'mod_confprogram-decisions',
         array_combine($columns, array_map(static fn(string $column): string => $headers[$column], $columns)),
         $decisionsreturnurl,
-        ['select', 'reviews', 'action'],
+        ['select', 'action'],
         decision_report::TEXT_SORT_COLUMNS,
-        // Highest score first: the organiser decides from the top down to the borderline.
-        ['average']
+        // Highest score, or most reviews, first: the organiser decides from the top down to the borderline.
+        ['average', 'reviews']
     );
     $table->collapsible(true);
     $table->set_attribute('id', 'mod_confprogram-decisions-table');

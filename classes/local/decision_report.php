@@ -91,6 +91,7 @@ final class decision_report {
             'track'    => $tracknames[(int) ($submission->trackid ?? 0)] ?? '',
             'round'    => (int) $row->round,
             'average'  => self::average_grade($row->reviews),
+            'reviews'  => count($row->reviews),
             'decision' => self::DECISION_SORT_ORDER[$row->latestdecision->decision ?? ''] ?? 0,
         ];
     }
@@ -152,6 +153,18 @@ final class decision_report {
             }
             return $row->latestdecision !== null && $row->latestdecision->decision === $status;
         });
+    }
+
+    /**
+     * Filters an already-decorated set down to submissions with at least so many completed
+     * reviews in their current round: the reviews the report lists and averages.
+     *
+     * @param array $decorated The id-keyed output of decorate_submissions()
+     * @param int $minreviews The fewest reviews; 0 for no filter
+     * @return array The same id-keyed shape, filtered
+     */
+    public static function filter_by_min_reviews(array $decorated, int $minreviews): array {
+        return array_filter($decorated, static fn(\stdClass $row): bool => count($row->reviews) >= $minreviews);
     }
 
     /**

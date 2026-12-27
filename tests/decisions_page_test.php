@@ -261,4 +261,68 @@ final class decisions_page_test extends advanced_testcase {
             $this->assertStringContainsString('Q&A for teachers', $label);
         }
     }
+
+    /**
+     * Filtered to a number of reviews, the report lists only the submissions with at least that many, so "Select all
+     * over" the passing grade cannot tick one with a single high score (owner, 2026-12-27).
+     */
+    public function test_filter_by_number_of_reviews(): void {
+        $confprogramid = (int) $this->cm->instance;
+        $review = fn(string $title, float $grade) => api::upsert_review(
+            $confprogramid,
+            $this->ids[$title],
+            (int) $this->getDataGenerator()->create_user()->id,
+            1,
+            1,
+            $grade
+        );
+        $titles = fn(array $params): array => array_column($this->rows($this->render_page($params + ['tsort' => 'title'])), 0);
+        $review('Middle', 80.0);
+
+        $this->assertSame(['Middle'], $titles(['decisionstatus' => 'all', 'minreviews' => 2]));
+        $this->assertSame(['Middle', 'Top'], $titles(['decisionstatus' => 'all', 'minreviews' => 1]));
+        foreach (['0', '', '-3'] as $any) {
+            $this->assertSame(['Middle', 'Top', 'Unreviewed'], $titles(['decisionstatus' => 'all', 'minreviews' => $any]));
+        }
+        // With the other filters.
+        $teaching = $GLOBALS['DB']->get_field('confsubmissions_track', 'id', ['name' => 'Teaching practice']);
+        $this->assertSame(['Top'], $titles(['decisionstatus' => 'none', 'minreviews' => 1, 'trackid' => $teaching]));
+    }
+
+    /**
+     * The decision form posts the filters, so the report comes back as it was after a decision.
+     */
+    public function test_decision_form_keeps_the_filters(): void {
+        $teaching = $GLOBALS['DB']->get_field('confsubmissions_track', 'id', ['name' => 'Teaching practice']);
+        $html = $this->render_page(['decisionstatus' => 'all', 'trackid' => $teaching, 'minreviews' => 1]);
+        $dom = new \DOMDocument();
+        libxml_use_internal_errors(true);
+        $dom->loadHTML('<?xml encoding="utf-8"?>' . $html);
+        libxml_clear_errors();
+        $posted = [];
+        foreach ((new \DOMXPath($dom))->query('//form[@id="mod_confprogram-decisions-form"]//input[@type="hidden"]') as $input) {
+            $posted[$input->getAttribute('name')] = $input->getAttribute('value');
+        }
+        $this->assertSame('all', $posted['decisionstatus'] ?? null);
+        $this->assertSame((string) $teaching, $posted['trackid'] ?? null);
+        $this->assertSame('1', $posted['minreviews'] ?? null);
+    }
+
+    /**
+     * Reviews sorts by how many there are, most first on the first click.
+     */
+    public function test_sort_by_number_of_reviews(): void {
+        api::upsert_review(
+            (int) $this->cm->instance,
+            $this->ids['Middle'],
+            (int) $this->getDataGenerator()->create_user()->id,
+            1,
+            1,
+            10.0
+        );
+        $html = $this->render_page(['decisionstatus' => 'all', 'tsort' => 'reviews', 'tdir' => SORT_DESC]);
+        $this->assertSame(['Middle', 'Top', 'Unreviewed'], array_column($this->rows($html), 0));
+        $html = $this->render_page(['decisionstatus' => 'all', 'tsort' => 'title', 'tdir' => SORT_ASC]);
+        $this->assertMatchesRegularExpression('~data-sortby="reviews"[^>]*data-sortorder="' . SORT_DESC . '"~', $html);
+    }
 }
